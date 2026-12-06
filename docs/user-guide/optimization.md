@@ -132,7 +132,7 @@ On the L-bracket (6400 elements) the stress design has a 25.9% lower peak von Mi
                  "projection": true, "max_iter": 300}
 ```
 
-For the clamped–clamped beam (80 × 10 elements) the fundamental frequency rises to 2.47× (ω1 = 145.6 → 359.2) that of the uniform beam of the same mass (`opt_frequency_beam`).
+For the clamped–clamped beam (80 × 10 elements) the fundamental frequency rises to 2.32× (ω1 = 145.6 → 337.1) that of the uniform beam of the same mass (`opt_frequency_beam`).
 
 ![Clamped-clamped beam, maximum fundamental frequency](../benchmarks/frequency_beam.png)
 
@@ -179,16 +179,16 @@ Results on the [Benchmark Hub](../benchmarks.md):
 | Benchmark | IPOPT | Reference |
 |---|---|---|
 | MBB beam, minimum compliance | c = 209.4 (163 iterations) | SIMP-OC: 210.9 |
-| L-bracket, min. compliance, V ≤ 0.5 and max vM ≤ 60 | max vM 82.5 → **61.6**; compliance +2.2% | same problem without stress constraint |
+| L-bracket, min. compliance, V ≤ 0.5 and max vM ≤ 60 | max vM 82.5 → **62.7**; compliance +2.0% | same problem without stress constraint |
 | L-bracket, min. volume, max vM ≤ 60 | V = **0.428** | — |
-| Clamped beam, max ω1, V = 0.5 | ω1 = **373.5** | SIMP-OC: 359.2 |
+| Clamped beam, max ω1, V = 0.5 | ω1 = **378.6** | SIMP-OC: 337.1 |
 
 ![IPOPT stress constraints, L-bracket](../benchmarks/ipopt_stress_lbracket.png)
 
 !!! warning "Limitations"
     - IPOPT with a quasi-Newton Hessian needs several hundred iterations; each iteration costs one FE solve, plus one adjoint per stress constraint, or one eigen-solution. The full stress benchmark (4328 elements, three runs) takes about 5 minutes.
     - The runs usually stop at the iteration limit, not on IPOPT's convergence test, and `converged` is then false. The designs are feasible but not certified optimal.
-    - Designs can stay partly grey (grayness 0.08–0.38 in the benchmarks), most of all with the frequency objective.
+    - Designs can stay partly grey (grayness 0.08–0.36 in the benchmarks), most of all with the frequency objective.
     - Stress constraints are 2D-tested only, and are not combined with adaptive refinement.
 
 ## Shape optimization (RBF morphing)

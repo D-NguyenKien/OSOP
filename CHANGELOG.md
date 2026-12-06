@@ -22,6 +22,7 @@ All notable changes to OSOP are listed here. Author: D. Nguyen Kien.
 ### Changed
 - The sparse stiffness pattern uses 32-bit indices.
 - Modal mass matrices always use the accurate quadrature rule.
+- `run_nlp_topology` returns the best feasible design of the final projection stage when the outer loops do not converge, instead of the last iterate. The IPOPT frequency benchmark failed on some CPUs (BLAS kernels) because the last iterate had switched to a poorer mode shape; it now gives ω1/ω1,OC = 1.07 on all tested kernels.
 
 ### Fixed
 - CalculiX export splits element records longer than 16 entries (needed for C3D20).

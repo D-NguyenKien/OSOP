@@ -204,7 +204,7 @@ The stress design moves material away from the re-entrant corner and rounds it. 
 
 **Problem.** Clamped–clamped beam 8 × 1, E = 10⁷, ρ = 1, V = 0.5, 80 × 10 quad4 (the setting of Du & Olhoff).
 
-- ω1: **145.6 (uniform) → 359.2 (×2.47)**; ω2/ω1 = 1.10; volume exact.
+- ω1: **145.6 (uniform) → 337.1 (×2.32)**; ω2/ω1 = 1.20; volume exact. The OC run ends at the 300-iteration limit while it still oscillates slightly, so ω1 changes by a few percent between machines (337–371 with different BLAS kernels).
 - Eigenvalue sensitivities against finite differences: **2.9e-7**.
 
 **Limitations observed.**
@@ -244,9 +244,9 @@ SLSQP with direct-differentiation sensitivities of the member-end stresses \(N/A
 |---|---|---|
 | `opt_ipopt_mbb` (60 × 20) | c = **209.38**, 163 iterations, converged | SIMP-OC 210.94 (−0.7%) |
 | `opt_ipopt_stress_lbracket` (a) min c, V ≤ 0.5 | c = 25.12, max vM = **82.5** | violates the limit 60 by 38% |
-| (b) min c, V ≤ 0.5, max vM ≤ 60 | c = 25.68 (**+2.2%**), max vM = **61.6** (within the 5% p-norm tolerance), grayness 0.08 | |
+| (b) min c, V ≤ 0.5, max vM ≤ 60 | c = 25.63 (**+2.0%**), max vM = **62.7** (within the 5% p-norm tolerance), grayness 0.08 | |
 | (c) min V, max vM ≤ 60 | V = **0.428**, max vM = 60.1, grayness 0.14 | |
-| `opt_ipopt_frequency_beam` (80 × 10) | ω1 = **373.5**, ω1 ≈ ω2 (bimodal), grayness 0.38 | SIMP-OC 359.2, grayness 0.19 |
+| `opt_ipopt_frequency_beam` (80 × 10) | ω1 = **378.6**, ω1 ≈ ω2 (bimodal), grayness 0.36 | SIMP-OC 337.1, grayness 0.19 |
 
 ![IPOPT stress constraints](benchmarks/ipopt_stress_lbracket.png)
 
@@ -258,7 +258,7 @@ SLSQP with direct-differentiation sensitivities of the member-end stresses \(N/A
 5. **Restarting each outer loop cold:** the near-0/1 design was pushed back into the interior and changed completely. Warm starts fixed this.
 
 **Limitations.**
-- The runs typically end at the iteration limit, not on IPOPT's optimality test. The designs are feasible but not certified optimal.
+- The runs typically end at the iteration limit, not on IPOPT's optimality test. The designs are feasible but not certified optimal. When the outer loops do not converge, the best feasible design of the final projection stage is returned; returning the last iterate made the frequency result depend on the CPU (ω1/ω1,OC from 0.85 to 1.07 across BLAS kernels).
 - Run time is several minutes for a few thousand elements.
 - The frequency design is greyer than the OC design.
 - An MMA-type optimizer remains the reference method for topology optimization; it is not included for licensing reasons.

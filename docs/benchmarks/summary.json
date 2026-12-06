@@ -143,21 +143,21 @@
     "name": "opt_ipopt_mbb",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 5.571,
+    "runtime_s": 6.877,
     "criterion": "IPOPT compliance within 2% (quick mesh 8%) of SIMP-OC; volume exact; NLP gradient FD error < 1e-4"
   },
   {
     "name": "opt_ipopt_stress_lbracket",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 241.02,
+    "runtime_s": 242.266,
     "criterion": "the unconstrained design violates the limit by > 10%; designs (b) and (c) satisfy max von Mises <= limit (5% tolerance of the p-norm estimate); (b) costs < 15% compliance; NLP gradient FD error < 1e-4"
   },
   {
     "name": "opt_ipopt_frequency_beam",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 144.495,
+    "runtime_s": 147.908,
     "criterion": "IPOPT omega1 at least 95% of SIMP-OC on the same mesh; volume 0.5; NLP gradient FD error < 1e-4"
   },
   {

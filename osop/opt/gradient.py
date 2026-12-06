@@ -366,68 +366,8 @@ def _solve_slsqp(resp, z0, lb, ub, opts, history, outer, warm=None):
     return np.clip(res.x, lb, ub), str(res.message), bool(res.success)
 
 
-def run_nlp_topology(problem: TopologyProblem, opts: NLPOptions, point_masses=None) -> NLPResult:
-    """Density-based topology optimization with IPOPT (or SLSQP): any objective of OBJECTIVES
-    with any combination of CONSTRAINTS. See the module docstring."""
-    if opts.solver == "ipopt" and not ipopt_available():
-        raise ImportError("IPOPT is not installed: install the Ipopt library and 'pip install cyipopt' "
-                          "(see the documentation), or use solver='slsqp' for small problems")
-    t0 = time.perf_counter()
-    resp = _Responses(problem, opts, point_masses)
-    ne = resp.ne
-    vol_lim = next((float(c["limit"]) for c in opts.constraints if c["type"] == "volume"), None)
-    x = np.full(ne, opts.x0 if opts.x0 is not None else (vol_lim if vol_lim is not None else 0.5))
-    x[resp.dmap.solid], x[resp.dmap.void] = 1.0, 0.0
-    lb, ub = np.zeros(resp.n), np.ones(resp.n)
-    if resp.bound:
-        a = resp.analyse(x)
-        resp.ref["lam0"] = float(a["eigenvalues"][0])
-        z = np.r_[x, 0.9]                                                    # beta / lambda0
-        ub[ne] = 1e3
-    else:
-        z = x
-    history, messages, converged = [], [], False
-    solve = _solve_ipopt if opts.solver == "ipopt" else _solve_slsqp
-    warm = None
-    for k in range(opts.outer):
-        z_old = z.copy()
-        resp._key = None                                                     # options changed: re-evaluate
-        lo, hi = lb.copy(), ub.copy()
-        if opts.move is not None:                                            # trust region on the densities
-            lo[:ne] = np.maximum(0.0, z[:ne] - opts.move)
-            hi[:ne] = np.minimum(1.0, z[:ne] + opts.move)
-        if resp.bound:                                                       # feasible start for beta
-            lam = resp.analyse(z[:ne])["eigenvalues"]
-            z[ne] = 0.999 * lam.min() / resp.ref["lam0"]
-            if opts.move is not None:
-                warm = None                                                  # the bounds changed
-        z, msg, ok = solve(resp, z, lo, hi, opts, history, k, warm)
-        if opts.solver == "ipopt":
-            warm = _solve_ipopt.last_info
-        messages.append(msg)
-        change = float(np.abs(resp.dmap.physical(z[:ne])[0] - resp.dmap.physical(z_old[:ne])[0]).mean())
-        info = {"outer": k, "message": msg, "change": change}
-        if resp.dmap.beta is not None:
-            info["beta"] = resp.dmap.beta
-        if resp.need_stress:                                                 # adaptive normalisation
-            a = resp.analyse(z[:ne])
-            new = np.array([s.max() / pn for s, pn in zip(a["sigma"], a["pn"])])
-            info["stress_normalisation"] = new.tolist()
-            cn_change = float(np.abs(new / resp.cnorm - 1).max())
-            resp.cnorm = new if k == 0 else 0.5 * (resp.cnorm + new)
-        else:
-            cn_change = 0.0
-        if opts.verbose:
-            print(f"outer {k}: {msg}; change {change:.4f}")
-        history.append({"outer_summary": info})
-        final_beta = resp.dmap.beta is None or resp.dmap.beta >= opts.beta_max
-        if ok and final_beta and change < opts.outer_tol and cn_change < 1e-2 and k >= 1:
-            converged = True
-            break
-        if resp.dmap.beta is not None and not final_beta:
-            resp.dmap.beta = min(2 * resp.dmap.beta, opts.beta_max)
-    # final report
-    x = z[:ne]
+def _report(resp, z, opts):
+    """Physical responses, objective value and constraint status of the design z."""
     e = resp._scaled(z)
     a = e["a"]
     rsp = {"volume_fraction": a["volume"]}
@@ -462,6 +402,82 @@ def run_nlp_topology(problem: TopologyProblem, opts: NLPOptions, point_masses=No
             value = float(a["frequencies"][0])
             sat = value >= lim * (1 - 1e-3)
         cons.append({"type": c["type"], "limit": lim, "value": float(value), "satisfied": bool(sat)})
+    return a, rsp, float(val), cons
+
+
+def run_nlp_topology(problem: TopologyProblem, opts: NLPOptions, point_masses=None) -> NLPResult:
+    """Density-based topology optimization with IPOPT (or SLSQP): any objective of OBJECTIVES
+    with any combination of CONSTRAINTS. See the module docstring."""
+    if opts.solver == "ipopt" and not ipopt_available():
+        raise ImportError("IPOPT is not installed: install the Ipopt library and 'pip install cyipopt' "
+                          "(see the documentation), or use solver='slsqp' for small problems")
+    t0 = time.perf_counter()
+    resp = _Responses(problem, opts, point_masses)
+    ne = resp.ne
+    vol_lim = next((float(c["limit"]) for c in opts.constraints if c["type"] == "volume"), None)
+    x = np.full(ne, opts.x0 if opts.x0 is not None else (vol_lim if vol_lim is not None else 0.5))
+    x[resp.dmap.solid], x[resp.dmap.void] = 1.0, 0.0
+    lb, ub = np.zeros(resp.n), np.ones(resp.n)
+    if resp.bound:
+        a = resp.analyse(x)
+        resp.ref["lam0"] = float(a["eigenvalues"][0])
+        z = np.r_[x, 0.9]                                                    # beta / lambda0
+        ub[ne] = 1e3
+    else:
+        z = x
+    history, messages, converged = [], [], False
+    best = None                                                              # (score, z, outer)
+    solve = _solve_ipopt if opts.solver == "ipopt" else _solve_slsqp
+    warm = None
+    for k in range(opts.outer):
+        z_old = z.copy()
+        resp._key = None                                                     # options changed: re-evaluate
+        lo, hi = lb.copy(), ub.copy()
+        if opts.move is not None:                                            # trust region on the densities
+            lo[:ne] = np.maximum(0.0, z[:ne] - opts.move)
+            hi[:ne] = np.minimum(1.0, z[:ne] + opts.move)
+        if resp.bound:                                                       # feasible start for beta
+            lam = resp.analyse(z[:ne])["eigenvalues"]
+            z[ne] = 0.999 * lam.min() / resp.ref["lam0"]
+            if opts.move is not None:
+                warm = None                                                  # the bounds changed
+        z, msg, ok = solve(resp, z, lo, hi, opts, history, k, warm)
+        if opts.solver == "ipopt":
+            warm = _solve_ipopt.last_info
+        messages.append(msg)
+        change = float(np.abs(resp.dmap.physical(z[:ne])[0] - resp.dmap.physical(z_old[:ne])[0]).mean())
+        info = {"outer": k, "message": msg, "change": change}
+        if resp.dmap.beta is not None:
+            info["beta"] = resp.dmap.beta
+        if resp.need_stress:                                                 # adaptive normalisation
+            a = resp.analyse(z[:ne])
+            new = np.array([s.max() / pn for s, pn in zip(a["sigma"], a["pn"])])
+            info["stress_normalisation"] = new.tolist()
+            cn_change = float(np.abs(new / resp.cnorm - 1).max())
+            resp.cnorm = new if k == 0 else 0.5 * (resp.cnorm + new)
+        else:
+            cn_change = 0.0
+        if opts.verbose:
+            print(f"outer {k}: {msg}; change {change:.4f}")
+        history.append({"outer_summary": info})
+        final_beta = resp.dmap.beta is None or resp.dmap.beta >= opts.beta_max
+        if final_beta:
+            _, _, val_k, cons_k = _report(resp, z, opts)
+            score = val_k if opts.objective == "frequency" else -val_k
+            if all(c["satisfied"] for c in cons_k) and (best is None or score > best[0]):
+                best = (score, z.copy(), k)
+        if ok and final_beta and change < opts.outer_tol and cn_change < 1e-2 and k >= 1:
+            converged = True
+            break
+        if resp.dmap.beta is not None and not final_beta:
+            resp.dmap.beta = min(2 * resp.dmap.beta, opts.beta_max)
+    # final report: the last design if converged, otherwise the best feasible design found at the
+    # final projection sharpness (non-converged outer loops can oscillate, e.g. between modes)
+    if not converged and best is not None:
+        z = best[1]
+        history.append({"outer_summary": {"returned_outer": best[2]}})
+    x = z[:ne]
+    a, rsp, val, cons = _report(resp, z, opts)
     return NLPResult(mesh=problem.mesh, x=x, xphys=a["xp"], objective=opts.objective, objective_value=float(val),
                      responses=rsp, constraints=cons, history=history, converged=converged, messages=messages,
                      runtime_s=time.perf_counter() - t0)

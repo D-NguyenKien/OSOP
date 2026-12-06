@@ -175,10 +175,10 @@ All 29 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 | Frame sizing, stepped cantilever | closed-form fully stressed design | weight error 2e-14 |
 | Two mirrored load cases | symmetric design | asymmetry 6e-10 |
 | Stress-based topology, L-bracket | minimum-compliance BESO design | peak von Mises 94.6 → 70.2 (−25.9%) for +3.6% compliance |
-| Frequency topology, clamped beam | uniform beam of the same mass | ω1 145.6 → 359.2 (×2.47) |
+| Frequency topology, clamped beam | uniform beam of the same mass | ω1 145.6 → 337.1 (×2.32) |
 | IPOPT, MBB beam | SIMP-OC on the same problem | compliance 209.4 vs 210.9 |
-| IPOPT, L-bracket with max von Mises ≤ 60 | same problem without stress constraint | peak 82.5 → 61.6 for +2.2% compliance; minimum volume at the limit 0.428 |
-| IPOPT, clamped beam, bound formulation | SIMP-OC on the same mesh | ω1 373.5 vs 359.2 |
+| IPOPT, L-bracket with max von Mises ≤ 60 | same problem without stress constraint | peak 82.5 → 62.7 for +2.0% compliance; minimum volume at the limit 0.428 |
+| IPOPT, clamped beam, bound formulation | SIMP-OC on the same mesh | ω1 378.6 vs 337.1 (+12%) |
 | AMR, Kirsch problem | uniform refinement | 5.2× fewer DOF for the same exact error |
 | 3D AMR, thick plate with hole (exact plane-strain solution) | uniform tet4 refinement | 6.6× fewer DOF for the same exact error; effectivity 0.91–0.96 |
 | AMR with quadratic elements (SPR estimator) | uniform tri6 / tet10 refinement | 7.0× (2D) and 5.6× (3D) fewer DOF; effectivity 0.89–1.0 |
