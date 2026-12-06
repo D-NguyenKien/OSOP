@@ -1,6 +1,6 @@
 # This CITATION.cff file is read by GitHub ("Cite this repository") and by Zenodo
 # when a GitHub release is archived. After Zenodo assigns a DOI, add it below
-# (see the "doi" and "identifiers" placeholders) and, if available, your ORCID iD.
+# (see the "doi" placeholder).
 cff-version: 1.2.0
 message: "If you use OSOP in your research, please cite it using the metadata below."
 type: software
@@ -18,7 +18,7 @@ authors:
     family-names: "Nguyen Kien"
     email: "d.nguyenkien@haui.edu.vn"
     affiliation: "School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam"
-    # orcid: "https://orcid.org/0000-0000-0000-0000"
+    orcid: "https://orcid.org/0000-0002-6406-1158"
 version: "0.3.0"
 date-released: "2026-12-06"
 license: MIT
