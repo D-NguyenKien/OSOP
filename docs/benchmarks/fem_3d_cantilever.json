@@ -1,0 +1,48 @@
+{
+  "metrics": {
+    "h": [
+      0.5,
+      0.25,
+      0.125
+    ],
+    "n_dofs": [
+      570,
+      3267,
+      17517
+    ],
+    "tip_deflection": [
+      2.167317922459652,
+      3.372079650353705,
+      3.8065906140034804
+    ],
+    "beam_theory": 4.0306,
+    "rel_error": [
+      0.46228404642989823,
+      0.16338022866230706,
+      0.05557718106399031
+    ]
+  },
+  "criterion": "error decreases monotonically; finest error < 10% (20% quick) - linear tets are stiff in bending",
+  "passed": true,
+  "name": "fem_3d_cantilever",
+  "group": "FEM",
+  "description": "3D tet4 cantilever beam (box) under end shear vs Timoshenko beam theory: convergence of tip deflection under mesh refinement (linear tets are stiff in bending).",
+  "runtime_s": 2.622,
+  "provenance": {
+    "osop_version": "0.3.0",
+    "software_author": "Dr. D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 Dr. D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T08:30:25",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "9c44bee"
+  }
+}

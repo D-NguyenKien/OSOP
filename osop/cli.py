@@ -1,0 +1,125 @@
+# Copyright (c) 2026 Dr. D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
+"""Command line interface:  osop <command> ...
+
+  osop run PROJECT.json [-o OUTDIR]        run an integrated CAD-Mesh-FEM-Optimisation project
+  osop mesh SPEC.json -s H [-o mesh.vtu]   mesh a geometry spec and print statistics
+  osop cad SPEC.json -o part.step          export a parametric geometry to STEP
+  osop bench list                          list benchmarks of the Benchmark Hub
+  osop bench run [NAMES...] [--quick] [-o DIR]   run benchmarks, write JSON + figures + report
+  osop about                               author and copyright notice
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+
+import numpy as np
+
+
+def _json_or_file(s: str) -> dict:
+    return json.load(open(s)) if os.path.exists(s) else json.loads(s)
+
+
+def cmd_run(a):
+    from .workflow import load_project, run_project
+    p = load_project(a.project)
+    out = a.output or os.path.join("results", p["name"])
+    s = run_project(p, out, verbose=not a.quiet)
+    from .io import NumpyEncoder
+    short = {k: v for k, v in s["results"].items() if not isinstance(v, (list, dict, np.ndarray))}
+    print(json.dumps(short, indent=2, cls=NumpyEncoder))
+    print(f"results written to {out}/")
+
+
+def cmd_mesh(a):
+    from . import io
+    from . import mesh as M
+    spec = _json_or_file(a.spec)
+    m = M.generate(spec, h=a.size, quad=a.quad)
+    print(json.dumps(m.summary(), indent=2))
+    if a.output:
+        if a.output.endswith(".vtu"):
+            io.write_vtu(a.output, m, cell_data={"quality_area": m.measures()})
+        else:
+            from . import viz
+            viz.save(viz.plot_mesh(m), a.output)
+        print(f"written {a.output}")
+
+
+def cmd_cad(a):
+    from .geometry import export_step
+    export_step(_json_or_file(a.spec), a.output)
+    print(f"written {a.output}")
+
+
+def cmd_bench(a):
+    from .benchmarks import load_all
+    reg = load_all()
+    if a.action == "list":
+        for name, b in reg.items():
+            print(f"{b.group:3s}  {name:28s} {b.description[:90]}...")
+        return
+    names = a.names or list(reg)
+    out = a.output or "benchmark_results"
+    os.makedirs(out, exist_ok=True)
+    from .io import write_json
+    summary = []
+    for n in names:
+        if n not in reg:
+            sys.exit(f"unknown benchmark {n}")
+        print(f"running {n} ...", flush=True)
+        r = reg[n].run(level="quick" if a.quick else "full", outdir=out)
+        write_json(os.path.join(out, f"{n}.json"), r)
+        status = "SKIP" if r.get("skipped") else ("PASS" if r["passed"] else "FAIL")
+        summary.append({"name": n, "group": r["group"], "status": status, "runtime_s": r["runtime_s"],
+                        "criterion": r["criterion"]})
+        print(f"  {status}  ({r['runtime_s']:.1f}s)  {r['criterion']}")
+    # merge with an existing summary so partial re-runs keep the other entries
+    spath = os.path.join(out, "summary.json")
+    prev = {s["name"]: s for s in json.load(open(spath))} if os.path.exists(spath) else {}
+    prev.update({s["name"]: s for s in summary})
+    write_json(spath, [prev[n] for n in reg if n in prev])
+    failed = [s for s in summary if s["status"] == "FAIL"]
+    print(f"\n{len(summary) - len(failed)}/{len(summary)} benchmarks passed or skipped; results in {out}/")
+    if failed:
+        sys.exit(1)
+
+
+def main(argv=None):
+    np.set_printoptions(precision=4, suppress=True)
+    from . import __author__, __copyright__, __version__, about
+    ap = argparse.ArgumentParser(prog="osop", description="Open Structural Optimization Platform",
+                                 epilog=f"Author: {__author__}. {__copyright__}. MIT License.")
+    ap.add_argument("--version", action="version", version=f"OSOP {__version__} - {__copyright__} (MIT License)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run", help="run a project file")
+    r.add_argument("project")
+    r.add_argument("-o", "--output")
+    r.add_argument("-q", "--quiet", action="store_true")
+    r.set_defaults(fn=cmd_run)
+    m = sub.add_parser("mesh", help="mesh a geometry spec (JSON file or string)")
+    m.add_argument("spec")
+    m.add_argument("-s", "--size", type=float, default=1.0)
+    m.add_argument("--quad", action="store_true")
+    m.add_argument("-o", "--output", help=".vtu or .png")
+    m.set_defaults(fn=cmd_mesh)
+    c = sub.add_parser("cad", help="export a parametric geometry to STEP/BREP")
+    c.add_argument("spec")
+    c.add_argument("-o", "--output", required=True)
+    c.set_defaults(fn=cmd_cad)
+    b = sub.add_parser("bench", help="Benchmark Hub")
+    b.add_argument("action", choices=["list", "run"])
+    b.add_argument("names", nargs="*")
+    b.add_argument("--quick", action="store_true")
+    b.add_argument("-o", "--output")
+    b.set_defaults(fn=cmd_bench)
+    ab = sub.add_parser("about", help="author and copyright notice")
+    ab.set_defaults(fn=lambda _a: print(about()))
+    a = ap.parse_args(argv)
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    main()

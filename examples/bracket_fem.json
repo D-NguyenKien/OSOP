@@ -1,0 +1,11 @@
+{
+  "name": "bracket_fem",
+  "description": "2D automotive bracket, two bolt holes fixed, 1 kN downward on the load hole",
+  "geometry": {"type": "bracket", "L": 120, "H": 60, "r_hole": 5, "edge": 12, "ring": 4},
+  "mesh": {"h": 2.0, "refine": [{"near": "bolt1", "size": 0.5, "dist": 8},
+                                {"near": "bolt2", "size": 0.5, "dist": 8},
+                                {"near": "load", "size": 0.5, "dist": 8}]},
+  "material": {"E": 70000, "nu": 0.33, "thickness": 8.0, "name": "aluminium (MPa, mm)"},
+  "boundary_conditions": [{"set": ["bolt1", "bolt2"], "components": [0, 1]}],
+  "loads": [{"type": "force", "set": "load", "vector": [0, -1000]}]
+}

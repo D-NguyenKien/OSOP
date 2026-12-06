@@ -1,0 +1,38 @@
+{
+  "metrics": {
+    "tet4_bracket3d": {
+      "n_dofs": 4854,
+      "rel_max_diff": 3.719085815586173e-07,
+      "max_disp_osop": 0.1342134204154139,
+      "max_disp_ccx": 0.1342134
+    },
+    "tri3_bracket2d": {
+      "n_dofs": 1240,
+      "rel_max_diff": 0.002903870806845808,
+      "note": "ccx expands 2D CPS3 into 3D wedge elements, so ~1% difference is expected"
+    }
+  },
+  "criterion": "3D: < 1e-5 relative; 2D: < 2%",
+  "passed": true,
+  "name": "fem_crosscheck_calculix",
+  "group": "FEM",
+  "description": "Same mesh, loads and constraints solved by OSOP and by CalculiX (ccx): 3D tet4 bracket and 2D plate. Reports max nodal displacement difference.",
+  "runtime_s": 0.7,
+  "provenance": {
+    "osop_version": "0.3.0",
+    "software_author": "Dr. D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 Dr. D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T08:30:22",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "9c44bee"
+  }
+}

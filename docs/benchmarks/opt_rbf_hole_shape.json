@@ -1,0 +1,50 @@
+{
+  "metrics": {
+    "max_vm_initial": 5.032288944470511,
+    "max_vm_optimised": 3.2812429171641226,
+    "theory_optimum": 3.0,
+    "axis_ratio": 2.1846667994933364,
+    "axis_ratio_theory": 2.0,
+    "semi_axes": [
+      0.6727449353507511,
+      1.4697235247880769
+    ],
+    "area_change": -1.2418328945191397e-12,
+    "iterations": 21,
+    "design": [
+      -0.32725506464856086,
+      -0.29935393258098025,
+      -0.20620382165113402,
+      -0.021662134425656922,
+      0.2716105860982965,
+      0.4697235248010948
+    ],
+    "n_dofs": 1206
+  },
+  "figures": [
+    "docs/benchmarks/rbf_hole.png"
+  ],
+  "criterion": "axis ratio within 15% of 2; peak stress reduced > 25%; hole area preserved",
+  "passed": true,
+  "name": "opt_rbf_hole_shape",
+  "group": "OPT",
+  "description": "RBF shape optimisation of a hole under biaxial stress (sx:sy = 1:2) at constant hole area. Theory (infinite plate): optimum is an ellipse with axis ratio sy/sx = 2 and uniform hoop stress sx+sy = 3 (circle: peak 5).",
+  "runtime_s": 1.915,
+  "provenance": {
+    "osop_version": "0.3.0",
+    "software_author": "Dr. D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 Dr. D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T08:30:29",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "9c44bee"
+  }
+}

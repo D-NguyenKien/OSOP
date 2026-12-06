@@ -1,0 +1,110 @@
+{
+  "metrics": {
+    "adaptive": [
+      {
+        "cycle": 0,
+        "n_dofs": 182,
+        "n_elements": 149,
+        "est_rel_error": 0.08645992859466099,
+        "compliance": 25.596166630007335,
+        "exact_rel_error": 0.10381695329867587,
+        "effectivity": 0.82867858102717,
+        "time_s": 0.0041616190000013376
+      },
+      {
+        "cycle": 1,
+        "n_dofs": 1024,
+        "n_elements": 957,
+        "est_rel_error": 0.034174124499836506,
+        "compliance": 25.908257934692266,
+        "exact_rel_error": 0.03573071660821526,
+        "effectivity": 0.9560290814372935,
+        "time_s": 0.011975904999985687
+      },
+      {
+        "cycle": 2,
+        "n_dofs": 5282,
+        "n_elements": 5128,
+        "est_rel_error": 0.010755726966761558,
+        "compliance": 25.947035412295282,
+        "exact_rel_error": 0.010832831097887699,
+        "effectivity": 0.9928524700146028,
+        "time_s": 0.08022329699997499
+      },
+      {
+        "cycle": 3,
+        "n_dofs": 13854,
+        "n_elements": 13556,
+        "est_rel_error": 0.00595585164408601,
+        "compliance": 25.949834844787876,
+        "exact_rel_error": 0.0060084765361480205,
+        "effectivity": 0.9912386622490019,
+        "time_s": 0.21651177800004007
+      },
+      {
+        "cycle": 4,
+        "n_dofs": 22238,
+        "n_elements": 21854,
+        "est_rel_error": 0.00470759396288389,
+        "compliance": 25.950218414579446,
+        "exact_rel_error": 0.004749494022132673,
+        "effectivity": 0.9911764407720456,
+        "time_s": 0.38156201900005726
+      }
+    ],
+    "uniform": [
+      {
+        "h": 0.2,
+        "n_dofs": 1542,
+        "exact_rel_error": 0.0388043274473288
+      },
+      {
+        "h": 0.1,
+        "n_dofs": 5910,
+        "exact_rel_error": 0.02076054187428229
+      },
+      {
+        "h": 0.05,
+        "n_dofs": 23052,
+        "exact_rel_error": 0.010383806752257977
+      },
+      {
+        "h": 0.025,
+        "n_dofs": 90672,
+        "exact_rel_error": 0.0052976524362863065
+      }
+    ],
+    "uniform_dofs_for_same_error": 114240.53606849526,
+    "dof_saving_factor": 5.137176727605687,
+    "effectivity_range": [
+      0.9560290814372935,
+      0.9928524700146028
+    ]
+  },
+  "figures": [
+    "docs/benchmarks/amr_kirsch.png"
+  ],
+  "criterion": "uniform refinement needs > 2x more DOF for the same exact error; estimator effectivity in [0.8, 1.25]",
+  "passed": true,
+  "name": "amr_kirsch",
+  "group": "AMR",
+  "description": "Error-driven AMR (ZZ estimator, equidistribution) on the Kirsch problem vs uniform refinement, measured with the EXACT energy error.  Research question 1: lower error at the same number of DOF?",
+  "runtime_s": 8.276,
+  "provenance": {
+    "osop_version": "0.3.0",
+    "software_author": "Dr. D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 Dr. D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T08:30:37",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "9c44bee"
+  }
+}

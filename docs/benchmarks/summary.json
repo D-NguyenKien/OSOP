@@ -1,0 +1,72 @@
+[
+  {
+    "name": "fem_patch_test",
+    "group": "FEM",
+    "status": "PASS",
+    "runtime_s": 0.094,
+    "criterion": "max relative error < 1e-8"
+  },
+  {
+    "name": "fem_cantilever_timoshenko",
+    "group": "FEM",
+    "status": "PASS",
+    "runtime_s": 0.101,
+    "criterion": "quad4 finest tip error < 1% (2% quick); asymptotic energy rate > 0.85 (theory: 1)"
+  },
+  {
+    "name": "fem_kirsch_plate",
+    "group": "FEM",
+    "status": "PASS",
+    "runtime_s": 1.275,
+    "criterion": "Kt error decreases monotonically (finest < 5% in full run); asymptotic energy rate > 0.8"
+  },
+  {
+    "name": "fem_crosscheck_calculix",
+    "group": "FEM",
+    "status": "PASS",
+    "runtime_s": 0.7,
+    "criterion": "3D: < 1e-5 relative; 2D: < 2%"
+  },
+  {
+    "name": "fem_3d_cantilever",
+    "group": "FEM",
+    "status": "PASS",
+    "runtime_s": 2.622,
+    "criterion": "error decreases monotonically; finest error < 10% (20% quick) - linear tets are stiff in bending"
+  },
+  {
+    "name": "opt_mbb_simp",
+    "group": "OPT",
+    "status": "PASS",
+    "runtime_s": 1.891,
+    "criterion": "|V-0.5|<1e-4, converged, FD sensitivity error < 1e-4, compliance halved"
+  },
+  {
+    "name": "opt_sizing_10bar",
+    "group": "OPT",
+    "status": "PASS",
+    "runtime_s": 0.185,
+    "criterion": "both weights within 0.1% of literature; constraints satisfied"
+  },
+  {
+    "name": "opt_rbf_hole_shape",
+    "group": "OPT",
+    "status": "PASS",
+    "runtime_s": 1.915,
+    "criterion": "axis ratio within 15% of 2; peak stress reduced > 25%; hole area preserved"
+  },
+  {
+    "name": "amr_kirsch",
+    "group": "AMR",
+    "status": "PASS",
+    "runtime_s": 8.276,
+    "criterion": "uniform refinement needs > 2x more DOF for the same exact error; estimator effectivity in [0.8, 1.25]"
+  },
+  {
+    "name": "amr_topology_bracket",
+    "group": "AMR",
+    "status": "PASS",
+    "runtime_s": 164.693,
+    "criterion": "compliance within 3% of uniform-mesh design, < 80% of its DOF, volume kept"
+  }
+]

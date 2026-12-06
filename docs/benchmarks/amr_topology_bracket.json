@@ -1,0 +1,109 @@
+{
+  "metrics": {
+    "adaptive": {
+      "compliance": 96.72086540887389,
+      "n_dofs": 18164,
+      "runtime_s": 44.18465487499998,
+      "volume_fraction": 0.3999999988095181,
+      "grayness": 0.18900761484813816,
+      "cycles": [
+        {
+          "cycle": 0,
+          "n_elements": 1130,
+          "n_dofs": 1240,
+          "iterations": 25,
+          "compliance": 88.60694672289904,
+          "volume_fraction": 0.4000000088946958,
+          "est_rel_error": 0.24396283050880022,
+          "grayness": 0.11140346995763428,
+          "time_s": 0.180432656999983,
+          "refined": 645,
+          "marked_error": 38,
+          "marked_design": 633,
+          "coarsened": 381,
+          "remesh_transfer_s": 0.12103684400005932
+        },
+        {
+          "cycle": 1,
+          "n_elements": 4461,
+          "n_dofs": 4642,
+          "iterations": 25,
+          "compliance": 92.96511502274447,
+          "volume_fraction": 0.3999999996793593,
+          "est_rel_error": 0.12344435410321877,
+          "grayness": 0.17301504545294558,
+          "time_s": 0.9040119279999317,
+          "refined": 1906,
+          "marked_error": 139,
+          "marked_design": 1802,
+          "coarsened": 1330,
+          "remesh_transfer_s": 0.31077524599993467
+        },
+        {
+          "cycle": 2,
+          "n_elements": 14358,
+          "n_dofs": 14618,
+          "iterations": 25,
+          "compliance": 96.11044802699303,
+          "volume_fraction": 0.39999999450778373,
+          "est_rel_error": 0.0681586096309065,
+          "grayness": 0.18825667140269084,
+          "time_s": 4.643473984000025,
+          "refined": 5753,
+          "marked_error": 513,
+          "marked_design": 5296,
+          "coarsened": 2003,
+          "remesh_transfer_s": 0.4885770959999718
+        },
+        {
+          "cycle": 3,
+          "n_elements": 17859,
+          "n_dofs": 18164,
+          "iterations": 150,
+          "compliance": 96.72086540887389,
+          "volume_fraction": 0.3999999988095181,
+          "est_rel_error": 0.06059513868690128,
+          "grayness": 0.18900761484813816,
+          "time_s": 37.40974095399997
+        }
+      ]
+    },
+    "uniform": {
+      "compliance": 96.67328665346672,
+      "n_dofs": 29792,
+      "runtime_s": 118.93864844000007,
+      "volume_fraction": 0.3999999995729699,
+      "grayness": 0.18894575207287037,
+      "iterations": 225
+    },
+    "compliance_diff_rel": 0.0004921603170245247,
+    "dof_ratio": 0.6096938775510204,
+    "speedup": 2.691854191833837
+  },
+  "figures": [
+    "docs/benchmarks/amr_bracket.png"
+  ],
+  "criterion": "compliance within 3% of uniform-mesh design, < 80% of its DOF, volume kept",
+  "passed": true,
+  "name": "amr_topology_bracket",
+  "group": "AMR",
+  "description": "Adaptive Structural Optimisation of the automotive bracket with bolt holes: SIMP-OC with 3 remeshing cycles driven by ZZ error + density gradient, design transfer and volume preservation, compared with SIMP-OC on a uniform mesh of the finest size.",
+  "runtime_s": 164.693,
+  "provenance": {
+    "osop_version": "0.3.0",
+    "software_author": "Dr. D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 Dr. D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T08:33:22",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "9c44bee"
+  }
+}

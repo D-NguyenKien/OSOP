@@ -1,0 +1,83 @@
+{
+  "metrics": {
+    "quad4": {
+      "h": [
+        6.0,
+        3.0,
+        1.5,
+        0.75
+      ],
+      "tip_deflection": [
+        0.00796868203274052,
+        0.008644992979227481,
+        0.008834607818240647,
+        0.008883539410087652
+      ],
+      "tip_exact": 0.0089,
+      "tip_rel_error": [
+        0.10464246823140226,
+        0.02865247424410325,
+        0.007347436152736324,
+        0.0018495044845334302
+      ],
+      "energy_rel_error": [
+        0.3350130110143589,
+        0.17531090279450937,
+        0.08870824630161857,
+        0.04448891430772569
+      ],
+      "energy_rate": 0.9956223315093776
+    },
+    "tri3": {
+      "h": [
+        6.0,
+        3.0,
+        1.5,
+        0.75
+      ],
+      "tip_deflection": [
+        0.004980418779947569,
+        0.007390073178844726,
+        0.008462493617032841,
+        0.008786006599268724
+      ],
+      "tip_exact": 0.0089,
+      "tip_rel_error": [
+        0.44040238427555406,
+        0.16965469900621055,
+        0.049158020558107716,
+        0.012808247273177082
+      ],
+      "energy_rel_error": [
+        0.6724753481848575,
+        0.41473128434448037,
+        0.22256610577729644,
+        0.11347463604945182
+      ],
+      "energy_rate": 0.9718640426902717
+    }
+  },
+  "criterion": "quad4 finest tip error < 1% (2% quick); asymptotic energy rate > 0.85 (theory: 1)",
+  "passed": true,
+  "name": "fem_cantilever_timoshenko",
+  "group": "FEM",
+  "description": "Plane-stress cantilever with parabolic end shear (exact Timoshenko-Goodier solution). Mesh refinement study: tip deflection error and energy-norm error convergence rate (expected ~1).",
+  "runtime_s": 0.101,
+  "provenance": {
+    "osop_version": "0.3.0",
+    "software_author": "Dr. D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 Dr. D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T08:30:20",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "9c44bee"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "metrics": {
+    "case_stress_disp": {
+      "weight": 5060.853660385632,
+      "reference": 5060.8,
+      "areas": [
+        30.52193916632091,
+        0.1,
+        23.199762624201124,
+        15.222901725408947,
+        0.1,
+        0.5513550007802824,
+        7.457215419538784,
+        21.0364277867923,
+        21.528425845523866,
+        0.10000000000000009
+      ],
+      "max_stress_ratio": 1.0,
+      "max_disp_ratio": 1.0000000000000213,
+      "iterations": 58
+    },
+    "case_stress_only": {
+      "weight": 1593.180909114099,
+      "reference": 1593.2,
+      "areas": [
+        7.937867965644034,
+        0.1,
+        8.062132034355963,
+        3.937867965644037,
+        0.10000000000000611,
+        0.1,
+        5.744722215136416,
+        5.568986283848341,
+        5.568986283848344,
+        0.1
+      ]
+    }
+  },
+  "figures": [
+    "docs/benchmarks/truss10.png"
+  ],
+  "criterion": "both weights within 0.1% of literature; constraints satisfied",
+  "passed": true,
+  "name": "opt_sizing_10bar",
+  "group": "OPT",
+  "description": "Classic 10-bar truss (P=100 kips, E=1e4 ksi, rho=0.1 lb/in3, |stress|<=25 ksi, |u|<=2 in, A>=0.1 in2). Literature optimum 5060.8 lb (Haftka & Gurdal); stress-only case 1593.2 lb.",
+  "runtime_s": 0.185,
+  "provenance": {
+    "osop_version": "0.3.0",
+    "software_author": "Dr. D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 Dr. D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T08:30:27",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "9c44bee"
+  }
+}

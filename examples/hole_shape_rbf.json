@@ -1,0 +1,11 @@
+{
+  "name": "hole_shape_rbf",
+  "description": "RBF shape optimisation of a hole under biaxial tension 1:2 (constant area)",
+  "geometry": {"type": "plate_with_hole", "W": 10, "H": 10, "R": 1, "quarter": true},
+  "mesh": {"h": 0.8, "refine": [{"near": "hole", "size": 0.03, "dist": 3.0}]},
+  "material": {"E": 1.0, "nu": 0.3},
+  "boundary_conditions": [{"set": "left", "components": [0]}, {"set": "bottom", "components": [1]}],
+  "loads": [{"type": "traction", "set": "right", "vector": [1, 0]},
+            {"type": "traction", "set": "top", "vector": [0, 2]}],
+  "optimization": {"type": "shape_rbf", "hole": "hole", "n_ctrl": 6, "max_iter": 60}
+}

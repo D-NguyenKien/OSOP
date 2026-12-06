@@ -1,0 +1,14 @@
+{
+  "name": "bracket_topology_adaptive",
+  "description": "Adaptive Structural Optimisation of the bracket (SIMP-OC + AMR)",
+  "geometry": {"type": "bracket"},
+  "mesh": {"h": 4.0},
+  "material": {"E": 70000, "nu": 0.33, "thickness": 8.0},
+  "boundary_conditions": [{"set": ["bolt1", "bolt2"], "components": [0, 1]}],
+  "loads": [{"type": "force", "set": "load", "vector": [0, -1000]}],
+  "optimization": {
+    "type": "topology", "volfrac": 0.4, "penal": 3.0, "rmin": 3.0, "max_iter": 150,
+    "passive_solid": ["rings"],
+    "adaptive": {"cycles": 3, "iters_per_cycle": 25, "final_iters": 150, "h_min": 0.75, "h_max": 4.0}
+  }
+}

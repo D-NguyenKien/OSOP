@@ -1,0 +1,168 @@
+# Copyright (c) 2026 Dr. D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
+"""Common data model shared by every OSOP module.
+
+Geometry -> Mesh -> Material/BCs/Loads -> Results, plus provenance.
+Everything here is plain numpy + dataclasses so it can be serialised and
+inspected without the solver.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Callable
+
+import numpy as np
+
+# number of nodes per element type
+NODES_PER_ELEMENT = {"bar2": 2, "tri3": 3, "quad4": 4, "tet4": 4}
+
+
+@dataclass
+class Mesh:
+    """Finite element mesh.
+
+    nodes      : (n_nodes, dim) coordinates
+    elements   : (n_elem, nen) connectivity (0-based)
+    etype      : 'tri3' | 'quad4' | 'tet4' | 'bar2'
+    node_sets  : named node index arrays (from Gmsh physical groups)
+    facet_sets : named boundary facets (lines in 2D, triangles in 3D)
+    element_sets : named element index arrays (regions)
+    """
+
+    nodes: np.ndarray
+    elements: np.ndarray
+    etype: str
+    node_sets: dict[str, np.ndarray] = field(default_factory=dict)
+    facet_sets: dict[str, np.ndarray] = field(default_factory=dict)
+    element_sets: dict[str, np.ndarray] = field(default_factory=dict)
+
+    def __post_init__(self):
+        self.nodes = np.asarray(self.nodes, dtype=float)
+        self.elements = np.asarray(self.elements, dtype=np.int64)
+        if self.etype not in NODES_PER_ELEMENT:
+            raise ValueError(f"unknown element type {self.etype!r}")
+        if self.elements.shape[1] != NODES_PER_ELEMENT[self.etype]:
+            raise ValueError("connectivity does not match element type")
+
+    @property
+    def dim(self) -> int:
+        return self.nodes.shape[1]
+
+    @property
+    def n_nodes(self) -> int:
+        return self.nodes.shape[0]
+
+    @property
+    def n_elements(self) -> int:
+        return self.elements.shape[0]
+
+    @property
+    def n_dofs(self) -> int:
+        return self.n_nodes * self.dim
+
+    def centroids(self) -> np.ndarray:
+        return self.nodes[self.elements].mean(axis=1)
+
+    def measures(self) -> np.ndarray:
+        """Element length (bar), area (2D) or volume (3D)."""
+        X = self.nodes[self.elements]
+        if self.etype == "bar2":
+            return np.linalg.norm(X[:, 1] - X[:, 0], axis=1)
+        if self.etype == "tri3":
+            a, b = X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]
+            return 0.5 * np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0])
+        if self.etype == "quad4":
+            x, y = X[..., 0], X[..., 1]
+            return 0.5 * np.abs(
+                (x[:, 0] * y[:, 1] - x[:, 1] * y[:, 0])
+                + (x[:, 1] * y[:, 2] - x[:, 2] * y[:, 1])
+                + (x[:, 2] * y[:, 3] - x[:, 3] * y[:, 2])
+                + (x[:, 3] * y[:, 0] - x[:, 0] * y[:, 3])
+            )
+        if self.etype == "tet4":
+            a, b, c = X[:, 1] - X[:, 0], X[:, 2] - X[:, 0], X[:, 3] - X[:, 0]
+            return np.abs(np.einsum("ij,ij->i", a, np.cross(b, c))) / 6.0
+        raise ValueError(self.etype)
+
+    def element_size(self) -> np.ndarray:
+        """Characteristic element size h_e (sqrt of area / cbrt of volume)."""
+        m = self.measures()
+        if self.etype == "bar2":
+            return m
+        return m ** (1.0 / self.dim) * (1.52 if self.etype == "tri3" else 1.0)
+
+    def nodes_where(self, predicate: Callable[[np.ndarray], np.ndarray]) -> np.ndarray:
+        """Indices of nodes whose coordinates satisfy predicate(xyz)->bool array."""
+        return np.flatnonzero(predicate(self.nodes))
+
+    def summary(self) -> dict:
+        return {
+            "etype": self.etype,
+            "dim": self.dim,
+            "n_nodes": int(self.n_nodes),
+            "n_elements": int(self.n_elements),
+            "n_dofs": int(self.n_dofs),
+            "node_sets": {k: int(len(v)) for k, v in self.node_sets.items()},
+            "facet_sets": {k: int(len(v)) for k, v in self.facet_sets.items()},
+        }
+
+
+@dataclass
+class Material:
+    """Isotropic linear elastic material."""
+
+    E: float
+    nu: float
+    rho: float = 0.0
+    thickness: float = 1.0  # used by 2D elements and as area for bars
+    plane: str = "stress"  # 'stress' | 'strain' (2D only)
+    name: str = "material"
+
+    def D(self, dim: int) -> np.ndarray:
+        """Constitutive matrix (Voigt notation, engineering shear strain)."""
+        E, nu = self.E, self.nu
+        if dim == 2:
+            if self.plane == "stress":
+                c = E / (1 - nu**2)
+                return c * np.array([[1, nu, 0], [nu, 1, 0], [0, 0, (1 - nu) / 2]])
+            c = E / ((1 + nu) * (1 - 2 * nu))
+            return c * np.array([[1 - nu, nu, 0], [nu, 1 - nu, 0], [0, 0, (1 - 2 * nu) / 2]])
+        lam = E * nu / ((1 + nu) * (1 - 2 * nu))
+        mu = E / (2 * (1 + nu))
+        D = np.zeros((6, 6))
+        D[:3, :3] = lam
+        D[np.arange(3), np.arange(3)] = lam + 2 * mu
+        D[np.arange(3, 6), np.arange(3, 6)] = mu
+        return D
+
+
+@dataclass
+class DirichletBC:
+    nodes: np.ndarray
+    components: tuple[int, ...]  # e.g. (0, 1) for ux, uy
+    value: float | Callable[[np.ndarray], np.ndarray] = 0.0  # const or f(xyz)->(n, ncomp)
+
+
+@dataclass
+class NodalLoad:
+    """Total force `vector` distributed equally over `nodes`."""
+
+    nodes: np.ndarray
+    vector: np.ndarray
+
+
+@dataclass
+class TractionLoad:
+    """Surface traction on boundary facets.
+
+    traction: constant vector or callable f(points (n,dim)) -> (n,dim)
+    """
+
+    facets: np.ndarray
+    traction: np.ndarray | Callable[[np.ndarray], np.ndarray]
+
+
+@dataclass
+class LoadCase:
+    bcs: list[DirichletBC] = field(default_factory=list)
+    loads: list = field(default_factory=list)
+    name: str = "loadcase"

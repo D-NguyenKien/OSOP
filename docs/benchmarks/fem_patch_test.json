@@ -1,0 +1,45 @@
+{
+  "metrics": {
+    "tri3": {
+      "rel_disp_error": 7.589415207398531e-16,
+      "stress_spread": 8.621251860555865e-15,
+      "n_elements": 136,
+      "interior_nodes": 54
+    },
+    "quad4": {
+      "rel_disp_error": 9.75781955236954e-16,
+      "stress_spread": 1.8104628907167265e-14,
+      "n_elements": 260,
+      "interior_nodes": 229
+    },
+    "tet4": {
+      "rel_disp_error": 7.806255641895632e-16,
+      "stress_spread": 1.0838145196127355e-14,
+      "n_elements": 1008,
+      "interior_nodes": 50
+    }
+  },
+  "criterion": "max relative error < 1e-8",
+  "passed": true,
+  "name": "fem_patch_test",
+  "group": "FEM",
+  "description": "Patch test: a linear displacement field imposed on the boundary of an unstructured mesh must be reproduced exactly (to round-off) by tri3, quad4 and tet4 elements.",
+  "runtime_s": 0.094,
+  "provenance": {
+    "osop_version": "0.3.0",
+    "software_author": "Dr. D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 Dr. D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T08:30:20",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "9c44bee"
+  }
+}
