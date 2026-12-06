@@ -8,16 +8,18 @@ OSOP connects the whole design chain in one reproducible workflow:
 CAD  →  Mesh  →  FEM  →  Optimization  →  Adaptive Mesh Refinement  →  Results
 ```
 
+OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam.
+
 | | |
 |---|---|
-| **Author** | **Dr. D. Nguyen Kien** |
+| **Author** | **D. Nguyen Kien** |
 | **Affiliation** | School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam |
 | **Email** | d.nguyenkien@haui.edu.vn or nkdung@hotmail.com |
 | **Version** | 0.3.0 (development version) |
-| **Copyright** | © 2026 Dr. D. Nguyen Kien |
+| **Copyright** | © 2026 D. Nguyen Kien |
 | **License** | MIT – see [LICENSE](LICENSE) |
 
-> The copyright of OSOP belongs to the author, Dr. D. Nguyen Kien, who is currently working at
+> The copyright of OSOP belongs to the author, D. Nguyen Kien, who is currently working at
 > Hanoi University of Industry (HaUI), Hanoi, Vietnam.
 
 ---
@@ -157,7 +159,7 @@ All 10 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 
 ## Copyright and license
 
-Copyright © 2026 Dr. D. Nguyen Kien.
+Copyright © 2026 D. Nguyen Kien.
 
 The copyright belongs to the author, who is currently working at Hanoi University of Industry (HaUI), Hanoi, Vietnam.
 
@@ -165,5 +167,5 @@ OSOP is released under the **MIT License**; see [LICENSE](LICENSE). Third-party 
 
 ## Contact
 
-Dr. D. Nguyen Kien – d.nguyenkien@haui.edu.vn or nkdung@hotmail.com
+D. Nguyen Kien – d.nguyenkien@haui.edu.vn or nkdung@hotmail.com
 School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam
