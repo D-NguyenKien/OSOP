@@ -13,7 +13,6 @@ import time
 from dataclasses import dataclass, field
 
 import numpy as np
-from matplotlib.tri import LinearTriInterpolator, Triangulation
 from scipy.spatial import cKDTree
 
 from .. import mesh as M
@@ -38,17 +37,38 @@ def remesh(spec: dict, old: Mesh, h_elem_target: np.ndarray, h_max: float, h_min
     return M.generate(spec, h=h_max, size_field=(old, hn), h_min=h_min)
 
 
+def locate_points(mesh: Mesh, pts: np.ndarray, k: int = 12):
+    """Find, for each point, the containing simplex of `mesh` (corner nodes; triangles or
+    tetrahedra) and its barycentric coordinates.
+
+    Candidates are the k elements with the nearest centroids; points outside the discretised
+    domain (e.g. near curved boundaries) get the best candidate with barycentric coordinates
+    clipped to the element. Returns (element index (n,), barycentric (n, dim+1)).
+    """
+    lin = mesh.linear()
+    if lin.etype not in ("tri3", "tet4"):
+        raise ValueError("point location needs a triangle or tetrahedron mesh")
+    d = mesh.dim
+    X = mesh.nodes[lin.elements]                                   # (ne, d+1, d)
+    T = np.transpose(X[:, 1:] - X[:, [0]], (0, 2, 1))              # columns X_i - X_0
+    Tinv = np.linalg.inv(T)
+    k = min(k, mesh.n_elements)
+    _, cand = cKDTree(lin.centroids()).query(pts, k=k)
+    cand = cand.reshape(len(pts), k)
+    lam = np.einsum("pkij,pkj->pki", Tinv[cand], pts[:, None, :] - X[cand, 0])
+    bary = np.concatenate([1 - lam.sum(axis=2, keepdims=True), lam], axis=2)  # (n, k, d+1)
+    best = np.argmax(bary.min(axis=2), axis=1)
+    rows = np.arange(len(pts))
+    b = np.clip(bary[rows, best], 0.0, None)
+    return cand[rows, best], b / b.sum(axis=1, keepdims=True)
+
+
 def transfer_element_field(old: Mesh, values: np.ndarray, new: Mesh) -> np.ndarray:
-    """Interpolate an element field from `old` to the centroids of `new` (P1 reconstruction)."""
+    """Interpolate an element field from `old` to the centroids of `new` (P1 reconstruction
+    on the corner nodes; 2D and 3D)."""
     vn = nodal_average(old, values)
-    tri = Triangulation(old.nodes[:, 0], old.nodes[:, 1], old.elements)
-    c = new.centroids()
-    out = np.asarray(LinearTriInterpolator(tri, vn)(c[:, 0], c[:, 1]).filled(np.nan))
-    miss = np.isnan(out)
-    if miss.any():  # centroids just outside the old discretised boundary
-        _, j = cKDTree(old.centroids()).query(c[miss])
-        out[miss] = values[j]
-    return out
+    el, b = locate_points(old, new.centroids())
+    return np.einsum("pi,pi->p", b, vn[old.corner_elements[el]])
 
 
 def preserve_volume(x: np.ndarray, v: np.ndarray, volfrac: float, fixed: np.ndarray) -> np.ndarray:
@@ -80,7 +100,8 @@ class AMROptions:
 
 def adaptive_fem(spec: dict, h0: float, material: Material, loadcase_fn, opts: AMROptions,
                  exact_error_fn=None) -> list[dict]:
-    """Error-equidistribution AMR: h_new = h * (eta_target / eta_e)^(1/p), p = 1 (linear).
+    """Error-equidistribution AMR for linear elements (tri3 in 2D, tet4 in 3D):
+    h_new = h * (eta_target / eta_e)^(1 / (1 + dim/2)).
 
     loadcase_fn(mesh) -> LoadCase.  exact_error_fn(mesh, u) -> (err, norm) optional (benchmarks).
     """
@@ -107,8 +128,10 @@ def adaptive_fem(spec: dict, h0: float, material: Material, loadcase_fn, opts: A
         if rel <= opts.target_rel_error or cyc == opts.max_cycles - 1:
             break
         eta_t = opts.target_rel_error * np.sqrt(energy + est**2) / np.sqrt(mesh.n_elements)
-        # 2D linear elements: eta_e ~ h^2 (h^1 error x h^1 from the area) -> exponent 1/2
-        factor = np.clip((eta_t / np.maximum(eta, 1e-300)) ** 0.5, opts.max_refine, opts.max_coarsen)
+        # linear elements: eta_e ~ h^(1 + dim/2) (h^1 energy error x sqrt of the element
+        # measure) -> exponent 1/2 in 2D and 2/5 in 3D
+        factor = np.clip((eta_t / np.maximum(eta, 1e-300)) ** (1.0 / (1.0 + mesh.dim / 2.0)),
+                         opts.max_refine, opts.max_coarsen)
         mesh = remesh(spec, mesh, mesh.element_size() * factor, opts.h_max, opts.h_min)
     return hist
 

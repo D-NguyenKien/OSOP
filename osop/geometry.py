@@ -177,6 +177,30 @@ def bracket3d(spec):
     return {"boundaries": bnd, "regions": {"domain": [t for _, t in gmsh.model.getEntities(3)]}}
 
 
+@builder("plate_with_hole_3d")
+def plate_with_hole_3d(spec):
+    """Quarter plate with a cylindrical hole, extruded to thickness T (3D)."""
+    W, H, R, T = spec["W"], spec["H"], spec["R"], spec.get("T", 1.0)
+    occ = gmsh.model.occ
+    plate = occ.addBox(0, 0, 0, W, H, T)
+    cyl = occ.addCylinder(0, 0, -1, 0, 0, T + 2, R)
+    occ.cut([(3, plate)], [(3, cyl)])
+    occ.synchronize()
+    return {
+        "boundaries": {
+            "hole": [s for s in _bbox_entities(2, 0, 0, 0, R, R, T)
+                     if _bbox(2, s)[2] < EPS and _bbox(2, s)[5] > T - EPS],
+            "left": _bbox_entities(2, 0, R, 0, 0, H, T),
+            "bottom": _bbox_entities(2, R, 0, 0, W, 0, T),
+            "right": _bbox_entities(2, W, 0, 0, W, H, T),
+            "top": _bbox_entities(2, 0, H, 0, W, H, T),
+            "front": _bbox_entities(2, 0, 0, 0, W, H, 0),
+            "back": _bbox_entities(2, 0, 0, T, W, H, T),
+        },
+        "regions": {"domain": [t for _, t in gmsh.model.getEntities(3)]},
+    }
+
+
 @builder("cad_file")
 def cad_file(spec):
     """Import STEP / IGES / BREP.  Named groups come from spec['groups'] (bounding boxes)."""

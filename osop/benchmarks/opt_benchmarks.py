@@ -10,9 +10,10 @@ import numpy as np
 from .. import mesh as M
 from ..amr.adapt import AdaptiveTopologyOptions, AMROptions, adaptive_fem, adaptive_topology
 from ..fem import solve
-from ..model import DirichletBC, LoadCase, Material, NodalLoad, TractionLoad
+from ..model import DirichletBC, LoadCase, Material, Mesh, NodalLoad, TractionLoad
 from ..opt.shape_rbf import HoleShapeProblem, solve_hole_shape
 from ..opt.sizing import TrussSizingProblem, solve_sizing, ten_bar_truss
+from ..opt.beso import BESOOptions, run_beso
 from ..opt.topology import SIMPOptions, TopologyProblem, compliance_and_gradient, run_simp
 from .. import viz
 from .analytic import kirsch_stress
@@ -76,6 +77,61 @@ def mbb(level: str = "full", outdir=None):
           and res.compliance < 0.5 * m["initial_compliance"])
     return {"metrics": m, "figures": [path] if path else [],
             "criterion": "|V-0.5|<1e-4, converged, FD sensitivity error < 1e-4, compliance halved",
+            "passed": bool(ok)}
+
+
+@benchmark("opt_mbb_beso_heaviside", group="OPT", description=(
+    "MBB beam: crisp 0/1 designs by two routes - SIMP with Heaviside projection (beta continuation "
+    "1 -> 32, OC update) and soft-kill BESO (bi-directional evolutionary optimization) - against "
+    "plain SIMP-OC. Checks convergence, the volume constraint, agreement of the two crisp designs "
+    "and projected sensitivities vs finite differences."))
+def mbb_beso_heaviside(level: str = "full", outdir=None):
+    nx, ny = (60, 20) if level == "full" else (30, 10)
+    prob = mbb_problem(nx, ny)
+    rmin = max(0.04 * nx, 2.0)  # projection needs a filter radius of at least ~2 elements
+    base = dict(volfrac=0.5, penal=3.0, rmin=rmin, max_iter=400)
+    runs = {"simp_oc": run_simp(prob, SIMPOptions(**base)),
+            "simp_oc_heaviside": run_simp(prob, SIMPOptions(**base, projection=True)),
+            "beso": run_beso(prob, BESOOptions(volfrac=0.5, rmin=rmin))}
+    # projected sensitivities vs central finite differences at several beta, evaluated at the
+    # (connected) SIMP design - a random field projected with a large beta is nearly singular
+    o = SIMPOptions(**base, projection=True)
+    rng = np.random.default_rng(1)
+    x = runs["simp_oc"].x
+    fd_err = {}
+    for beta in (1.0, 8.0, 32.0):
+        _, g = compliance_and_gradient(prob, o, x, beta)
+        errs = []
+        for e in rng.choice(prob.mesh.n_elements, 5, replace=False):
+            d = np.zeros_like(x)
+            d[e] = 1e-5
+            fd = (compliance_and_gradient(prob, o, x + d, beta)[0]
+                  - compliance_and_gradient(prob, o, x - d, beta)[0]) / 2e-5
+            errs.append(abs(fd - g[e]) / max(abs(g).max(), 1e-30))
+        fd_err[f"beta_{beta:g}"] = float(max(errs))
+    m = {k: {"compliance": r.compliance, "volume_fraction": r.volume_fraction, "iterations": len(r.history),
+             "converged": r.converged, "grayness": r.grayness} for k, r in runs.items()}
+    m["max_rel_sensitivity_error"] = fd_err
+    hv, beso = runs["simp_oc_heaviside"], runs["beso"]
+    m["beso_vs_heaviside_rel_diff"] = abs(beso.compliance - hv.compliance) / hv.compliance
+    path = _out(outdir, "mbb_beso_heaviside.png")
+    if path:
+        fig, ax = plt.subplots(3, 1, figsize=(8, 7.5))
+        for a, (k, r) in zip(ax, runs.items()):
+            full = np.concatenate([r.xphys.reshape(nx, ny)[::-1], r.xphys.reshape(nx, ny)])
+            a.imshow(1 - full.T, cmap="gray", origin="lower", vmin=0, vmax=1)
+            a.set_title(f"{k}: compliance {r.compliance:.1f}, grayness {r.grayness:.3f}, "
+                        f"{len(r.history)} iterations")
+            a.axis("off")
+        viz.save(fig, path)
+    ok = (all(r.converged for r in runs.values())
+          and all(abs(r.volume_fraction - 0.5) < 1e-3 for r in runs.values())
+          and hv.grayness < 0.01 and m["beso_vs_heaviside_rel_diff"] < 0.03
+          and max(fd_err.values()) < 1e-4)
+    return {"metrics": m, "figures": [path] if path else [],
+            "criterion": "all converged with |V-0.5|<1e-3; Heaviside design grayness < 0.01; BESO compliance "
+                         "within 3% of the Heaviside design; projected FD sensitivity error < 1e-4 "
+                         "(beta = 1, 8, 32)",
             "passed": bool(ok)}
 
 
@@ -219,6 +275,69 @@ def amr_kirsch(level: str = "full", outdir=None):
     return {"metrics": m, "figures": [path] if path else [],
             "criterion": "uniform refinement needs > 2x more DOF for the same exact error; "
                          "estimator effectivity in [0.8, 1.25]", "passed": bool(ok)}
+
+
+@benchmark("amr_kirsch_3d", group="AMR", description=(
+    "3D error-driven AMR with tet4 elements: thick quarter plate with a cylindrical hole in plane "
+    "strain (w = 0 on both faces), for which the Kirsch solution is exact in 3D. ZZ estimator, "
+    "equidistribution and remeshing of the CAD geometry vs uniform refinement, measured with the "
+    "EXACT energy error."))
+def amr_kirsch_3d(level: str = "full", outdir=None):
+    from .analytic import kirsch_stress_3d, kirsch_traction
+    mat = Material(1.0, 0.3)
+    spec = {"type": "plate_with_hole_3d", "W": 5.0, "H": 5.0, "R": 1.0, "T": 0.5}
+    right, top = kirsch_traction(1.0, 1.0)
+
+    def pad(f):
+        return lambda p: np.column_stack([f(p[:, :2]), np.zeros(len(p))])
+
+    def lcf(m):
+        return LoadCase(
+            bcs=[DirichletBC(m.node_sets["left"], (0,)), DirichletBC(m.node_sets["bottom"], (1,)),
+                 DirichletBC(np.concatenate([m.node_sets["front"], m.node_sets["back"]]), (2,))],
+            loads=[TractionLoad(m.facet_sets["right"], pad(right)), TractionLoad(m.facet_sets["top"], pad(top))])
+
+    def ex(m, u):
+        return energy_error(m, mat, u, lambda p: kirsch_stress_3d(p, nu=mat.nu))
+
+    tgt = 0.03 if level == "full" else 0.045
+    hist = adaptive_fem(spec, 0.8, mat, lcf, AMROptions(target_rel_error=tgt, max_cycles=6, h_min=0.03,
+                                                         h_max=1.0), ex)
+    uni = []
+    for h in ([0.8, 0.5, 0.35, 0.25, 0.18, 0.13] if level == "full" else [0.8, 0.5, 0.35, 0.25]):
+        mm = M.generate(spec, h=h)
+        r = solve(mm, mat, lcf(mm))
+        e, n = ex(mm, r.u)
+        uni.append({"h": h, "n_dofs": int(mm.n_dofs), "exact_rel_error": e / n})
+    ad = [{k: v for k, v in rec.items() if k not in ("mesh", "u")} for rec in hist]
+    ud = np.log([u["n_dofs"] for u in uni])
+    ue = np.log([u["exact_rel_error"] for u in uni])
+    slope, icpt = np.polyfit(ue, ud, 1)  # least squares: robust to the scatter of 3D meshes
+    final = ad[-1]
+    uniform_dofs_needed = float(np.exp(icpt + slope * np.log(final["exact_rel_error"])))
+    path = _out(outdir, "amr_kirsch_3d.png")
+    if path:
+        fig, axs = plt.subplots(1, 2, figsize=(11, 4.4))
+        axs[0].loglog([u["n_dofs"] for u in uni], [u["exact_rel_error"] for u in uni], "o-", label="uniform")
+        axs[0].loglog([a["n_dofs"] for a in ad], [a["exact_rel_error"] for a in ad], "s-", label="adaptive (exact)")
+        axs[0].loglog([a["n_dofs"] for a in ad], [a["est_rel_error"] for a in ad], "x--", label="adaptive (estimated)")
+        axs[0].set_xlabel("DOF")
+        axs[0].set_ylabel("relative energy error")
+        axs[0].grid(alpha=0.3, which="both")
+        axs[0].legend()
+        fm = hist[-1]["mesh"]
+        face = Mesh(fm.nodes[:, :2], fm.facet_sets["front"], "tri3")
+        viz.plot_mesh(face, ax=axs[1], lw=0.2, title=f"final 3D mesh, face z = 0 ({final['n_dofs']} DOF)")
+        axs[1].set_xlim(0, 3)
+        axs[1].set_ylim(0, 3)
+        viz.save(fig, path)
+    eff = [a["effectivity"] for a in ad[1:]]
+    m = {"adaptive": ad, "uniform": uni, "uniform_dofs_for_same_error": uniform_dofs_needed,
+         "dof_saving_factor": uniform_dofs_needed / final["n_dofs"], "effectivity_range": [min(eff), max(eff)]}
+    ok = m["dof_saving_factor"] > 2 and 0.7 < min(eff) and max(eff) < 1.3
+    return {"metrics": m, "figures": [path] if path else [],
+            "criterion": "uniform refinement needs > 2x more DOF for the same exact error; "
+                         "estimator effectivity in [0.7, 1.3]", "passed": bool(ok)}
 
 
 # --------------------------------------------------------------------------- adaptive topology

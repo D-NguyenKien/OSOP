@@ -1,0 +1,11 @@
+{
+  "name": "bracket_topology_heaviside",
+  "description": "SIMP topology optimisation of the bracket with Heaviside projection (beta continuation 1 -> 32) and the OC update: crisp 0/1 design",
+  "geometry": {"type": "bracket"},
+  "mesh": {"h": 1.5},
+  "material": {"E": 70000, "nu": 0.33, "thickness": 8.0},
+  "boundary_conditions": [{"set": ["bolt1", "bolt2"], "components": [0, 1]}],
+  "loads": [{"type": "force", "set": "load", "vector": [0, -1000]}],
+  "optimization": {"type": "topology", "volfrac": 0.4, "rmin": 3.0, "max_iter": 400, "passive_solid": ["rings"],
+                   "projection": true, "beta": 1, "beta_max": 32, "beta_interval": 40}
+}

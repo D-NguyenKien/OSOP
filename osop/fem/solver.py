@@ -45,6 +45,30 @@ def _line_quadrature(n=2):
     return 0.5 * (p + 1), 0.5 * w  # on [0,1]
 
 
+def _facet_rule(dim: int, nfn: int):
+    """Boundary-facet shape functions N (nq, nfn), reference derivatives (nq, nfn, dim-1)
+    and weights for line2/line3 (2D) and tri3/tri6 (3D) facets."""
+    if dim == 2:
+        s, w = _line_quadrature(3)
+        if nfn == 2:
+            N = np.stack([1 - s, s], axis=1)
+            dN = np.stack([-np.ones_like(s), np.ones_like(s)], axis=1)
+        elif nfn == 3:  # end, end, mid
+            N = np.stack([(1 - s) * (1 - 2 * s), s * (2 * s - 1), 4 * s * (1 - s)], axis=1)
+            dN = np.stack([4 * s - 3, 4 * s - 1, 4 - 8 * s], axis=1)
+        else:
+            raise ValueError("unsupported 2D facet")
+        return N, dN[:, :, None], w
+    from .elements import _T3, reference_shape, simplex_rule
+    if nfn == 3:
+        pts, w = _T3
+        return (*reference_shape("tri3", pts), w)
+    if nfn == 6:
+        pts, w = simplex_rule(2, 3)
+        return (*reference_shape("tri6", pts), w)
+    raise ValueError("unsupported 3D facet")
+
+
 def assemble_loads(mesh: Mesh, loadcase: LoadCase, thickness: float = 1.0) -> np.ndarray:
     dim = mesh.dim
     F = np.zeros(mesh.n_dofs)
@@ -57,24 +81,18 @@ def assemble_loads(mesh: Mesh, loadcase: LoadCase, thickness: float = 1.0) -> np
         elif isinstance(ld, TractionLoad):
             fac = np.asarray(ld.facets)
             X = mesh.nodes[fac]  # (nf, nfn, dim)
-            if fac.shape[1] == 2:  # line facets (2D boundary)
-                s, w = _line_quadrature(3)
-                N = np.stack([1 - s, s], axis=1)  # (nq, 2)
-                L = np.linalg.norm(X[:, 1] - X[:, 0], axis=1)
-                jac = L * (thickness if dim == 2 else 1.0)
-            elif fac.shape[1] == 3:  # triangle facets (3D boundary)
-                s = np.array([[1 / 6, 1 / 6], [2 / 3, 1 / 6], [1 / 6, 2 / 3]])
-                w = np.full(3, 1 / 3)
-                N = np.stack([1 - s[:, 0] - s[:, 1], s[:, 0], s[:, 1]], axis=1)
-                jac = 0.5 * np.linalg.norm(np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]), axis=1)
+            N, dNr, w = _facet_rule(dim, fac.shape[1])
+            T = np.einsum("qna,fnd->fqda", dNr, X)  # tangent vectors (nf, nq, dim, dim-1)
+            if dim == 2:
+                jac = np.linalg.norm(T[..., 0], axis=2) * thickness
             else:
-                raise ValueError("unsupported facet type")
+                jac = np.linalg.norm(np.cross(T[..., 0], T[..., 1]), axis=2)
             pts = np.einsum("qn,fnd->fqd", N, X)
             if callable(ld.traction):
                 t = np.asarray(ld.traction(pts.reshape(-1, dim))).reshape(pts.shape)
             else:
                 t = np.broadcast_to(np.asarray(ld.traction, float), pts.shape)
-            fe = np.einsum("q,f,qn,fqd->fnd", w, jac, N, t)  # (nf, nfn, dim)
+            fe = np.einsum("q,fq,qn,fqd->fnd", w, jac, N, t)  # (nf, nfn, dim)
             for c in range(dim):
                 np.add.at(F, fac * dim + c, fe[..., c])
         else:

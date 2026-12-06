@@ -14,6 +14,8 @@ from .model import Mesh  # noqa: E402
 
 def _polys(mesh: Mesh, X=None):
     X = mesh.nodes if X is None else X
+    if mesh.etype == "tri6":  # draw the 6-node outline (corner, mid, corner, ...)
+        return X[mesh.elements[:, [0, 3, 1, 4, 2, 5]]][:, :, :2]
     return X[mesh.elements][:, :, :2]
 
 

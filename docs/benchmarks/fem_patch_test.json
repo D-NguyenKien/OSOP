@@ -1,32 +1,49 @@
 {
   "metrics": {
     "tri3": {
+      "field": "linear",
       "rel_disp_error": 7.589415207398531e-16,
-      "stress_spread": 8.621251860555865e-15,
+      "rel_stress_error": 8.621251860555865e-15,
       "n_elements": 136,
       "interior_nodes": 54
     },
     "quad4": {
+      "field": "linear",
       "rel_disp_error": 9.75781955236954e-16,
-      "stress_spread": 1.8104628907167265e-14,
+      "rel_stress_error": 1.8104628907167265e-14,
       "n_elements": 260,
       "interior_nodes": 229
     },
     "tet4": {
+      "field": "linear",
       "rel_disp_error": 7.806255641895632e-16,
-      "stress_spread": 1.0838145196127355e-14,
+      "rel_stress_error": 1.0838145196127355e-14,
       "n_elements": 1008,
       "interior_nodes": 50
+    },
+    "tri6": {
+      "field": "quadratic",
+      "rel_disp_error": 1.4681904419074539e-15,
+      "rel_stress_error": 1.5160491051326454e-14,
+      "n_elements": 136,
+      "interior_nodes": 243
+    },
+    "tet10": {
+      "field": "quadratic",
+      "rel_disp_error": 1.4182877256351074e-15,
+      "rel_stress_error": 2.435705680357449e-14,
+      "n_elements": 1008,
+      "interior_nodes": 839
     }
   },
   "criterion": "max relative error < 1e-8",
   "passed": true,
   "name": "fem_patch_test",
   "group": "FEM",
-  "description": "Patch test: a linear displacement field imposed on the boundary of an unstructured mesh must be reproduced exactly (to round-off) by tri3, quad4 and tet4 elements.",
-  "runtime_s": 0.094,
+  "description": "Patch tests on unstructured meshes: a linear displacement field (tri3, quad4, tet4) and a quadratic pure-bending field (tri6, tet10) imposed on the boundary must be reproduced exactly (to round-off) in the interior.",
+  "runtime_s": 0.483,
   "provenance": {
-    "osop_version": "0.3.0",
+    "osop_version": "0.4.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -35,11 +52,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T08:30:20",
+    "timestamp": "2026-12-06T10:27:07",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "9c44bee"
+    "git_commit": "550d733"
   }
 }

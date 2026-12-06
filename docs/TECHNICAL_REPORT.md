@@ -1,11 +1,11 @@
 # OSOP – Technical Report: Verification and Benchmark Results
 
-**Software:** OSOP 0.3.0 – Open Structural Optimization Platform (development version)
+**Software:** OSOP 0.4.0 – Open Structural Optimization Platform (development version)
 **Author:** D. Nguyen Kien, School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam. Email: d.nguyenkien@haui.edu.vn or nkdung@hotmail.com
 **Date:** 6 December 2026
 **License:** MIT. © 2026 D. Nguyen Kien.
 
-This report describes what OSOP 0.3.0 implements and how it was verified. All figures and numbers come from `osop bench run -o docs/benchmarks`. The full JSON results are stored in `docs/benchmarks/`, together with library versions, parameters and run times. Running the same command reproduces them.
+This report describes what OSOP 0.4.0 implements and how it was verified. All figures and numbers come from `osop bench run -o docs/benchmarks`. The full JSON results are stored in `docs/benchmarks/`, together with library versions, parameters and run times. Running the same command reproduces them.
 
 ---
 
@@ -14,12 +14,12 @@ This report describes what OSOP 0.3.0 implements and how it was verified. All fi
 | Area | Implemented | Verification |
 |---|---|---|
 | CAD and meshing | Parametric OpenCASCADE geometry, STEP/IGES/BREP import, STEP export, 2D/3D Gmsh meshing | 7 tests; figures `docs/figures/cad_mesh_*.png` |
-| Finite element analysis | Linear static elasticity: bar2, tri3, quad4, tet4 | 5 benchmarks against analytical solutions and CalculiX |
-| Optimization | SIMP–OC topology, truss sizing, RBF shape | 3 benchmarks with literature or theoretical references |
-| Adaptive mesh refinement | ZZ error estimator, adaptive FEM, adaptive topology optimization | 2 benchmarks against uniform refinement |
-| Workflow | JSON project files, command-line interface, Python API, provenance records | 5 example projects; workflow tests |
+| Finite element analysis | Linear static elasticity: bar2, tri3, tri6, quad4, tet4, tet10 | 5 benchmarks against analytical solutions and CalculiX |
+| Optimization | SIMP topology (OC, Heaviside projection), BESO, truss sizing, RBF shape | 4 benchmarks with literature or theoretical references |
+| Adaptive mesh refinement | ZZ error estimator, adaptive FEM and adaptive topology optimization in 2D and 3D | 3 benchmarks against uniform refinement |
+| Workflow | JSON project files with validation, command-line interface, Python API, MCP server, provenance records | 8 example projects; workflow and MCP tests |
 
-**Test suite:** 35/35 tests pass (`pytest -q`, about 30 s). **Benchmark Hub:** 10/10 benchmarks pass (about 3 min).
+**Test suite:** 55/55 tests pass (`pytest -q`, about 80 s). **Benchmark Hub:** 12/12 benchmarks pass (about 4 min).
 
 ---
 
@@ -48,18 +48,18 @@ This report describes what OSOP 0.3.0 implements and how it was verified. All fi
 ## 2. Finite element analysis
 
 **Implemented:**
-- elements: bar2, tri3 (CST), quad4 (2×2 Gauss) and tet4;
+- elements: bar2, tri3 (CST), quad4 (2×2 Gauss), tet4, and the isoparametric quadratic tri6 (3-point rule) and tet10 (4-point rule), with mid-nodes on the curved CAD geometry;
 - vectorised sparse assembly;
-- loads: nodal forces, surface tractions (Gauss quadrature, position-dependent tractions allowed) and prescribed displacements;
+- loads: nodal forces, surface tractions on straight or curved facets (Gauss quadrature, position-dependent tractions allowed) and prescribed displacements;
 - solvers: direct (SuperLU) and preconditioned CG.
 
 | Benchmark | Reference | Result | Criterion |
 |---|---|---|---|
-| `fem_patch_test` | Linear displacement field on unstructured meshes | Error **~1e-15** (tri3, quad4, tet4) | < 1e-8 ✅ |
-| `fem_cantilever_timoshenko` | Exact Timoshenko–Goodier elasticity solution | quad4 tip deflection error **0.18%**. Energy-norm rate **1.00** (quad4), **0.97** (tri3); theory: 1 | ✅ |
+| `fem_patch_test` | Linear field (tri3, quad4, tet4); quadratic pure-bending field (tri6, tet10) | Error **~1e-14** for all five elements | < 1e-8 ✅ |
+| `fem_cantilever_timoshenko` | Exact Timoshenko–Goodier elasticity solution | quad4 tip deflection error **0.18%**. Energy-norm rate **1.00** (quad4), **0.97** (tri3); theory: 1. tri6: tip error **1.2e-6**, rate **1.91** (theory 2) | ✅ |
 | `fem_kirsch_plate` | Plate with a hole, exact Kirsch tractions | Kt: 2.25 → 2.68 → 2.78 → **2.89** (exact 3.0, error 3.7%). Rate **1.00** | ✅ |
-| `fem_crosscheck_calculix` | CalculiX 2.21, same mesh, loads and constraints | 3D tet4: difference **3.7e-7**. 2D: 0.29% (CalculiX expands 2D elements into solid elements) | ✅ |
-| `fem_3d_cantilever` | Timoshenko beam theory | Error 46% → 16% → **5.6%** under refinement (linear tets are stiff in bending) | ✅ |
+| `fem_crosscheck_calculix` | CalculiX 2.21, same mesh, loads and constraints | 3D tet4: difference **3.7e-7**; tet10 (C3D10): **2.2e-7**. 2D: 0.29% (CalculiX expands 2D elements into solid elements) | ✅ |
+| `fem_3d_cantilever` | Timoshenko beam theory | tet4: 46% → 16% → **5.6%** (17 517 DOF; linear tets are stiff in bending). tet10: **0.92%** with 2 997 DOF | ✅ |
 
 Reactions balance the applied loads to machine precision (`test_equilibrium_reactions`).
 
@@ -91,6 +91,23 @@ Six control points define the hole boundary (a spline in the polar angle). The b
 
 ![rbf](benchmarks/rbf_hole.png)
 
+### 3.4 BESO and Heaviside projection (`opt_mbb_beso_heaviside`)
+**Projection.** The smooth Heaviside projection (Wang, Lazarov & Sigmund 2011) is applied after the density filter, with β-continuation 1 → 32 (doubling every 40 iterations, or earlier on convergence). The design is updated by OC; at β = 32 the move limit is halved and the run stops when the compliance is stationary (spread < 5e-4 over 10 iterations).
+
+**BESO.** Soft-kill BESO (Huang & Xie 2007): filtered, history-averaged strain-energy density as sensitivity number, evolutionary ratio ER = 0.02, AR_max = 0.05, convergence on the compliance history (τ = 1e-3). Ranking by energy density and accumulating element volumes keep it valid on unstructured meshes.
+
+| MBB 60×20, V = 0.5 | Compliance | Iterations | Grayness |
+|---|---|---|---|
+| SIMP + OC | 228.98 | 116 | 0.306 |
+| **SIMP + OC + Heaviside** | **189.71** | 162 | **0.0004** |
+| **BESO (soft-kill)** | **190.04 (+0.17%)** | **61** | 0 |
+
+- Projected sensitivities agree with central finite differences to < 1e-4 (relative) at β = 1, 8 and 32.
+- Both crisp designs have a lower compliance than plain SIMP because intermediate densities, penalised by SIMP, are removed.
+- On the bracket (`examples/`), BESO reaches 78.86 in 64 iterations and SIMP + Heaviside 78.87 in 200 iterations.
+
+![BESO and projection](benchmarks/mbb_beso_heaviside.png)
+
 ## 4. Adaptive mesh refinement
 
 ### 4.1 Adaptive FEM (`amr_kirsch`)
@@ -103,9 +120,9 @@ Six control points define the hole boundary (a spline in the polar angle). The b
 |---|---|---|
 | Uniform h = 0.05 | 23 052 | 1.04% |
 | Uniform h = 0.025 | 90 672 | 0.53% |
-| **AMR, cycle 4** | **22 238** | **0.47%** |
+| **AMR, cycle 4** | **22 210** | **0.47%** |
 
-- Uniform refinement needs **about 114 000 DOF (5.1×)** to reach the same error.
+- Uniform refinement needs **about 115 000 DOF (5.2×)** to reach the same error.
 - The estimator effectivity index is 0.96–0.99, so the estimate is close to the true error.
 
 ![amr kirsch](benchmarks/amr_kirsch.png)
@@ -124,23 +141,50 @@ Each cycle of the loop:
 
 | | Compliance | DOF | Time |
 |---|---|---|---|
-| Uniform mesh h = 0.75 | 96.67 | 29 792 | 118 s |
-| **Adaptive (3 cycles)** | **96.72** (+0.05%) | **18 164** (61%) | **46 s** (2.6× faster) |
+| Uniform mesh h = 0.75 | 96.56 | 29 792 | 120 s |
+| **Adaptive (3 cycles)** | **96.62** (+0.06%) | **17 966** (60%) | **43 s** (2.8× faster) |
 
 The volume fraction stays at exactly 0.400 after each remeshing.
 
 ![amr bracket](benchmarks/amr_bracket.png)
 
 ### 4.3 Open research questions
-1. **Is the error lower at the same number of DOF?** Yes. For pure FEM at about 22k DOF, the error is 2.2× lower, and reaching the same error takes 5.1× fewer DOF. For topology optimization, the same compliance was reached with 61% of the DOF.
+1. **Is the error lower at the same number of DOF?** Yes. For pure FEM at about 22k DOF, the error is 2.2× lower, and reaching the same error takes 5.2× fewer DOF. For topology optimization, the same compliance was reached with 60% of the DOF. In 3D (tet4), reaching the same exact error takes 6.6× fewer DOF.
 2. **How should the error indicator and the sensitivity be combined?** One scheme is implemented: each indicator marks elements independently (Dörfler marking for the error, a threshold for |∇ρ|), and void regions are coarsened. Weighted combinations, direct sensitivity use and goal-oriented indicators still need to be studied.
-3. **What is the effect on convergence and run time?** Run time was 2.6× shorter on the bracket. A wider study across problems and parameters is needed, including the stability of the convergence history after remeshing.
+3. **What is the effect on convergence and run time?** Run time was 2.8× shorter on the bracket. A wider study across problems and parameters is needed, including the stability of the convergence history after remeshing.
 
 These findings come from a small set of standard problems on one machine. The benchmark set should be extended before publication.
 
+### 4.4 3D adaptive FEM (`amr_kirsch_3d`)
+**Test problem.** A thick quarter plate with a cylindrical hole (`plate_with_hole_3d`, T = 0.5):
+- w = 0 on both faces, so the state is plane strain;
+- loaded with the exact Kirsch tractions.
+
+The in-plane Kirsch stresses do not depend on the material, so the exact 3D solution is known, with σzz = ν(σxx + σyy). The error is therefore measured exactly.
+
+**Method.**
+- Estimator: the ZZ estimator for tet4.
+- Size update: \(h_{new} = h(\eta_t/\eta_e)^{2/5}\).
+- Remeshing: of the CAD solid, through a Gmsh size callback.
+- Field transfer: P1, by barycentric point location.
+
+| | DOF | Relative energy error |
+|---|---|---|
+| Uniform h = 0.25 | 4 125 | 5.17% |
+| Uniform h = 0.13 | 20 244 | 3.34% |
+| **AMR, cycle 3** | **4 227** | **3.04%** |
+
+Results:
+- Uniform refinement needs about 27 800 DOF (**6.6×**) for the same error. The gain is larger than in 2D because the number of DOF grows as h⁻³.
+- Effectivity index 0.91–0.96.
+
+![3D AMR](benchmarks/amr_kirsch_3d.png)
+
+Adaptive topology optimization uses the same machinery in 3D (`test_adaptive_topology_3d`).
+
 ## 5. Workflow
 
-One JSON project file describes the whole chain: geometry → mesh → material → constraints and loads → optimization. `osop run` produces a result folder with provenance. Five example projects are in `examples/`.
+One JSON project file describes the whole chain: geometry → mesh → material → constraints and loads → optimization. `osop validate` checks it without solving, and `osop run` produces a result folder with provenance. Eight example projects are in `examples/`.
 
 ## 6. Limitations
 
@@ -148,18 +192,18 @@ One JSON project file describes the whole chain: geometry → mesh → material 
 |---|---|
 | FreeCAD workbench | Not available yet. OSOP shares the OpenCASCADE kernel and imports STEP files exported from FreeCAD. |
 | FEM core language | Python + NumPy/SciPy (vectorised). Fast enough for about 10⁵ DOF in 2D. Assembly and solve can move to C++ or PETSc for large models. |
-| Element order | Linear elements only (tri3, quad4, tet4). Tet4 is stiff in bending. |
-| AMR | 2D triangular meshes only. |
-| Topology | Some intermediate densities remain (grayness ≈ 0.19, from the density filter). Heaviside projection and MMA are recommended. |
+| Element order | Linear and quadratic triangles/tetrahedra; quad8/quad9 and hexahedra are not available. The ZZ estimator and AMR use linear elements. |
+| AMR | Triangles (2D) and tetrahedra (3D). In 3D the size field is interpolated by inverse-distance weighting. |
+| Topology | Compliance objective with one volume constraint (SIMP-OC or BESO). Stress or frequency objectives and several constraints are not implemented yet. |
 | RBF shape | Finite-difference gradients, suitable for few variables. Adjoint sensitivities are needed for many variables. |
 | Sizing | Trusses only. |
-| AI-agent interface | A Python API and CLI exist. An MCP server is not implemented yet. |
+| AI-agent interface | MCP server with workspace, CAD-path and problem-size controls. |
 
 ## 7. Reproduction
 
 ```bash
-pip install -e . && pytest -q                 # 35 tests
-osop bench run -o docs/benchmarks             # 10 benchmarks + figures
+pip install -e ".[dev,mcp]" && pytest -q      # 55 tests
+osop bench run -o docs/benchmarks             # 12 benchmarks + figures
 python examples/make_figures.py               # CAD/mesh and FEM figures
 ```
 

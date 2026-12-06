@@ -1,6 +1,6 @@
 # Adaptive mesh refinement
 
-OSOP uses adaptive mesh refinement (AMR) in two places:
+OSOP uses adaptive mesh refinement (AMR), in 2D (triangles) and 3D (tetrahedra), in two places:
 - **FEM AMR:** reach a target accuracy with as few DOF as possible;
 - **adaptive topology optimization:** refine where the design needs resolution, along structural boundaries and in high-error zones, and coarsen the voids.
 
@@ -14,7 +14,7 @@ $$
 \eta_e^2 = \int_{\Omega_e} (\varepsilon^* - \varepsilon_h)^\mathsf{T} D_e (\varepsilon^* - \varepsilon_h)\, d\Omega
 $$
 
-Here \(\varepsilon^*\) is the strain recovered by a stiffness-weighted nodal average. The strain form stays reliable in SIMP designs, where the stiffness varies by orders of magnitude between elements. On the Kirsch benchmark the effectivity index (estimated / exact error) lies in [0.8, 1.25].
+Here \(\varepsilon^*\) is the strain recovered by a stiffness-weighted nodal average. The estimator works on linear elements (tri3, quad4, tet4). The strain form stays reliable in SIMP designs, where the stiffness varies by orders of magnitude between elements. On the 2D Kirsch benchmark the effectivity index (estimated / exact error) lies in [0.8, 1.25], and on the 3D benchmark in [0.91, 0.96].
 
 ## FEM AMR
 
@@ -27,9 +27,24 @@ Each cycle:
 1. solves the problem;
 2. estimates \(\eta_e\);
 3. stops if the relative error is ≤ the target;
-4. otherwise computes new sizes that **equidistribute** the error, \(h_{\text{new}} = h\,(\eta_t/\eta_e)^{1/2}\), clipped by `max_refine` and `max_coarsen`, and remeshes.
+4. otherwise computes new sizes that **equidistribute** the error, \(h_{\text{new}} = h\,(\eta_t/\eta_e)^{1/(1+d/2)}\), and remeshes. The exponent is 1/2 in 2D and 2/5 in 3D, and the sizes are clipped by `max_refine` and `max_coarsen`.
 
-On the Kirsch plate, uniform refinement needs more than twice the DOF to reach the same exact error.
+In a project file, add `adaptive` to the `mesh` section of an analysis (no `optimization`):
+
+```json
+"mesh": {"h": 0.8, "adaptive": {"target_rel_error": 0.03, "max_cycles": 6, "h_min": 0.03, "h_max": 1.0}}
+```
+
+| Problem | Saving of adaptive over uniform refinement (same exact error) |
+|---|---|
+| 2D Kirsch plate (tri3) | more than 2× fewer DOF |
+| 3D thick plate with hole, plane strain (tet4) | 6.6× fewer DOF |
+
+![3D AMR](../benchmarks/amr_kirsch_3d.png)
+
+### Remeshing in 3D
+
+In 2D the target sizes are passed to Gmsh as a background post-processing view. In 3D they are passed through a mesh-size callback, which interpolates the nodal sizes of the previous mesh by inverse-distance weighting. This avoids a robustness problem of Gmsh's view octree in 3D. Element fields such as the densities are transferred between meshes by P1 interpolation: each new centroid is located in the old triangle or tetrahedron by barycentric coordinates. This is exact for linear fields.
 
 ## Adaptive topology optimization
 
@@ -52,4 +67,6 @@ After each remesh:
 
 ![adaptive topology](../benchmarks/amr_bracket.png)
 
-Benchmark `amr_topology_bracket`: compliance within 0.05% of a uniform design at the finest size, with 61% of its DOF and 2.6× faster.
+Adaptive topology optimization also runs on 3D geometries (tet4); the same options apply.
+
+Benchmark `amr_topology_bracket`: compliance within 0.06% of a uniform design at the finest size, with 60% of its DOF and 2.8× faster.

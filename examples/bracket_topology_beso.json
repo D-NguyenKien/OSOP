@@ -1,0 +1,11 @@
+{
+  "name": "bracket_topology_beso",
+  "description": "BESO (bi-directional evolutionary structural optimization, soft-kill) of the bracket: 0/1 design",
+  "geometry": {"type": "bracket"},
+  "mesh": {"h": 1.5},
+  "material": {"E": 70000, "nu": 0.33, "thickness": 8.0},
+  "boundary_conditions": [{"set": ["bolt1", "bolt2"], "components": [0, 1]}],
+  "loads": [{"type": "force", "set": "load", "vector": [0, -1000]}],
+  "optimization": {"type": "topology", "method": "beso", "volfrac": 0.4, "er": 0.02, "ar_max": 0.05,
+                   "rmin": 3.0, "passive_solid": ["rings"]}
+}

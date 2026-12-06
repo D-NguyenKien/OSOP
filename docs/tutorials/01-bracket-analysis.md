@@ -77,5 +77,6 @@ print("OSOP version:", summary["provenance"]["osop_version"])
 - Change `"h": 2.0` to `1.0` and compare the maximum stress. Stresses near holes converge as the mesh is refined.
 - Replace the force with a traction on the load hole: `{"type": "traction", "set": "load", "vector": [0, -5]}`. This applies 5 MPa on the hole surface.
 - Run the 3D version: `osop run examples/bracket3d_fem.json`.
+- Use quadratic elements: add `"order": 2` to `mesh`. Tri6 elements follow the curved holes, and stresses are accurate on a much coarser mesh. The 3D version is `examples/bracket3d_quadratic.json` (tet10).
 
 Next: [Tutorial 2 – Topology optimization](02-topology-optimization.md).

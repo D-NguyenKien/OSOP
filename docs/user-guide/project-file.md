@@ -32,6 +32,8 @@ A project file is a JSON document that fully describes one run. You can run it w
 | `quad` | false | 2D only: quadrilateral elements (quad4) instead of triangles (tri3) |
 | `refine` | – | list of local refinements `{"near": SET, "size": s, "dist": d, "dist_min": d0}`. The size is `s` within `dist_min` of the boundary `SET` and grows to `h` at distance `dist`. |
 | `h_min` | – | lower bound on the element size |
+| `order` | 1 | 1: linear elements (tri3, quad4, tet4). 2: quadratic elements (tri6, tet10), with mid-nodes placed on the curved CAD boundary. Not combined with `quad`. |
+| `adaptive` | – | analysis only: error-driven adaptive refinement `{"target_rel_error": 0.02, "max_cycles": 6, "h_min": ..., "h_max": ...}` (2D and 3D, linear elements); see [Adaptive mesh refinement](adaptive.md) |
 
 ## `material`
 
@@ -74,8 +76,28 @@ A list of entries of the form `{"set": "left", "components": [0, 1], "value": 0.
 | `max_iter` | 100 | maximum iterations |
 | `tol` | 0.01 | convergence tolerance (maximum density change) |
 | `filter` | `"density"` | `"density"` or `"sensitivity"` |
+| `method` | `"simp"` | `"simp"` (SIMP with Optimality Criteria) or `"beso"` (soft-kill BESO, keys below) |
+| `projection` | false | Heaviside projection of the filtered densities, for crisp 0/1 designs (needs `filter: "density"`) |
+| `beta`, `beta_max` | 1, 32 | initial and final projection sharpness |
+| `beta_interval` | 40 | iterations between doublings of `beta` (continuation) |
+| `eta` | 0.5 | projection threshold |
+| `ctol` | 5e-4 | with projection at `beta_max`: converged when the compliance over the last 10 iterations varies by less than this |
 | `passive_solid` / `passive_void` | [] | element set names that stay solid or void |
-| `adaptive` | – | turns on adaptive remeshing; see [Adaptive mesh refinement](adaptive.md) |
+| `adaptive` | – | turns on adaptive remeshing (SIMP only); see [Adaptive mesh refinement](adaptive.md) |
+
+With `"method": "beso"` the keys are:
+
+| Key | Default | Description |
+|---|---|---|
+| `volfrac` | 0.5 | final volume fraction |
+| `er` | 0.02 | evolutionary ratio: volume change per iteration |
+| `ar_max` | 0.05 | maximum volume added per iteration (fraction of the total) |
+| `rmin` | 1.5 | filter radius of the sensitivity numbers (length units) |
+| `penal` | 3.0 | penalty of the soft-kill material model |
+| `xmin` | 1e-3 | design value of void elements |
+| `tau` | 1e-3 | convergence tolerance on the compliance history |
+| `max_iter` | 300 | maximum iterations |
+| `passive_solid` / `passive_void` | [] | element set names that stay solid or void |
 
 ### `shape_rbf`
 

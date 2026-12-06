@@ -22,6 +22,17 @@ def kirsch_stress(xy: np.ndarray, a: float = 1.0, s0: float = 1.0) -> np.ndarray
     return np.column_stack([sxx, syy, sxy])
 
 
+def kirsch_stress_3d(xyz: np.ndarray, a: float = 1.0, s0: float = 1.0, nu: float = 0.3) -> np.ndarray:
+    """Kirsch solution in plane strain (w = 0): 3D Voigt stresses (n, 6), szz = nu (sxx + syy).
+
+    The in-plane stresses of the Kirsch problem do not depend on the material, so this is
+    the exact solution of a thick plate whose faces z = 0 and z = T cannot move in z.
+    """
+    s = kirsch_stress(xyz[:, :2], a, s0)
+    z = np.zeros(len(s))
+    return np.column_stack([s[:, 0], s[:, 1], nu * (s[:, 0] + s[:, 1]), s[:, 2], z, z])
+
+
 def kirsch_displacement(xy, a=1.0, s0=1.0, E=1.0, nu=0.3):
     """Plane-stress displacement of the Kirsch problem (kappa = (3-nu)/(1+nu))."""
     x, y = xy[:, 0], xy[:, 1]

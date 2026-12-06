@@ -1,0 +1,10 @@
+{
+  "name": "plate_hole_3d_adaptive",
+  "description": "3D error-driven adaptive analysis (tet4, ZZ estimator) of a thick plate with a hole under tension, plane strain through the thickness",
+  "geometry": {"type": "plate_with_hole_3d", "W": 5.0, "H": 5.0, "R": 1.0, "T": 0.5},
+  "mesh": {"h": 0.8, "adaptive": {"target_rel_error": 0.04, "max_cycles": 5, "h_min": 0.03, "h_max": 1.0}},
+  "material": {"E": 210000, "nu": 0.3, "name": "steel (MPa, mm)"},
+  "boundary_conditions": [{"set": "left", "components": [0]}, {"set": "bottom", "components": [1]},
+                          {"set": ["front", "back"], "components": [2]}],
+  "loads": [{"type": "traction", "set": "right", "vector": [100.0, 0, 0]}]
+}

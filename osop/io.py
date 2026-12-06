@@ -13,7 +13,7 @@ import numpy as np
 
 from .model import Material, Mesh
 
-VTK_CELL = {"bar2": 3, "tri3": 5, "quad4": 9, "tet4": 10}
+VTK_CELL = {"bar2": 3, "tri3": 5, "quad4": 9, "tet4": 10, "tri6": 22, "tet10": 24}
 
 
 def write_vtu(path: str, mesh: Mesh, point_data: dict | None = None, cell_data: dict | None = None):
@@ -71,7 +71,7 @@ def write_json(path: str, data) -> str:
 
 
 # --------------------------------------------------------------------------- CalculiX
-CCX_ELEMENT = {"tri3": "CPS3", "quad4": "CPS4", "tet4": "C3D4"}
+CCX_ELEMENT = {"tri3": "CPS3", "quad4": "CPS4", "tet4": "C3D4", "tri6": "CPS6", "tet10": "C3D10"}
 
 
 def write_ccx_inp(path: str, mesh: Mesh, material: Material, F: np.ndarray,
@@ -79,7 +79,7 @@ def write_ccx_inp(path: str, mesh: Mesh, material: Material, F: np.ndarray,
     """Write a CalculiX input deck with the *same* nodal loads and constraints as OSOP."""
     if mesh.etype not in CCX_ELEMENT:
         raise ValueError(f"no CalculiX element for {mesh.etype}")
-    if mesh.etype in ("tri3", "quad4") and material.plane != "stress":
+    if mesh.dim == 2 and material.plane != "stress":
         raise ValueError("only plane stress is exported for 2D")
     d = mesh.dim
     lines = ["*HEADING", "OSOP cross-check", "*NODE, NSET=NALL"]

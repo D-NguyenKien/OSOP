@@ -15,7 +15,8 @@ from osop.opt.topology import filter_matrix
 REG = load_all()
 
 
-@pytest.mark.parametrize("name", ["opt_mbb_simp", "opt_sizing_10bar", "opt_rbf_hole_shape", "amr_kirsch"])
+@pytest.mark.parametrize("name", ["opt_mbb_simp", "opt_mbb_beso_heaviside", "opt_sizing_10bar",
+                                  "opt_rbf_hole_shape", "amr_kirsch", "amr_kirsch_3d"])
 def test_opt_benchmarks_quick(name):
     r = REG[name].run(level="quick")
     assert r["passed"], r["metrics"]

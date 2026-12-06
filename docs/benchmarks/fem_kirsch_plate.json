@@ -19,12 +19,12 @@
       2.8896110370076467
     ],
     "energy_rel_error": [
-      0.07341969600406549,
-      0.0388043274473288,
-      0.02076054187428229,
-      0.010383806752257977
+      0.07341969600406552,
+      0.038804327447328764,
+      0.0207605418742823,
+      0.010383806752258
     ],
-    "energy_rate": 0.999508660768837,
+    "energy_rate": 0.9995086607688346,
     "Kt_exact": 3.0,
     "Kt_rel_error": [
       0.24877961385779482,
@@ -38,9 +38,9 @@
   "name": "fem_kirsch_plate",
   "group": "FEM",
   "description": "Plate with circular hole under uniaxial tension (Kirsch). Exact tractions on a finite quarter model; stress concentration factor Kt=3 and energy-norm convergence.",
-  "runtime_s": 1.275,
+  "runtime_s": 1.27,
   "provenance": {
-    "osop_version": "0.3.0",
+    "osop_version": "0.4.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -49,11 +49,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T08:30:21",
+    "timestamp": "2026-12-06T10:27:08",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "9c44bee"
+    "git_commit": "550d733"
   }
 }

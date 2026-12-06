@@ -1,0 +1,9 @@
+{
+  "name": "bracket3d_quadratic",
+  "description": "3D bracket plate with quadratic tetrahedra (tet10): curved holes, accurate stresses on a coarse mesh",
+  "geometry": {"type": "bracket3d", "T": 8.0},
+  "mesh": {"h": 5.0, "order": 2},
+  "material": {"E": 70000, "nu": 0.33, "name": "aluminium (MPa, mm)"},
+  "boundary_conditions": [{"set": ["bolt1", "bolt2"], "components": [0, 1, 2]}],
+  "loads": [{"type": "traction", "set": "load", "vector": [0, -2.0, 0]}]
+}

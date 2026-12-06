@@ -19,7 +19,7 @@ authors:
     email: "d.nguyenkien@haui.edu.vn"
     affiliation: "School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam"
     orcid: "https://orcid.org/0000-0002-6406-1158"
-version: "0.3.0"
+version: "0.4.0"
 date-released: "2026-12-06"
 license: MIT
 repository-code: "https://github.com/D-NguyenKien/OSOP"

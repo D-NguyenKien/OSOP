@@ -13,7 +13,9 @@ from typing import Callable
 import numpy as np
 
 # number of nodes per element type
-NODES_PER_ELEMENT = {"bar2": 2, "tri3": 3, "quad4": 4, "tet4": 4}
+NODES_PER_ELEMENT = {"bar2": 2, "tri3": 3, "tri6": 6, "quad4": 4, "tet4": 4, "tet10": 10}
+# linear element with the same corners (quadratic -> linear)
+LINEAR_TYPE = {"tri6": "tri3", "tet10": "tet4"}
 
 
 @dataclass
@@ -22,7 +24,7 @@ class Mesh:
 
     nodes      : (n_nodes, dim) coordinates
     elements   : (n_elem, nen) connectivity (0-based)
-    etype      : 'tri3' | 'quad4' | 'tet4' | 'bar2'
+    etype      : 'tri3' | 'tri6' | 'quad4' | 'tet4' | 'tet10' | 'bar2'
     node_sets  : named node index arrays (from Gmsh physical groups)
     facet_sets : named boundary facets (lines in 2D, triangles in 3D)
     element_sets : named element index arrays (regions)
@@ -59,11 +61,31 @@ class Mesh:
     def n_dofs(self) -> int:
         return self.n_nodes * self.dim
 
+    @property
+    def order(self) -> int:
+        """Polynomial order of the elements (1 linear, 2 quadratic)."""
+        return 2 if self.etype in LINEAR_TYPE else 1
+
+    @property
+    def corner_elements(self) -> np.ndarray:
+        """Connectivity restricted to the corner (vertex) nodes."""
+        return self.elements[:, : NODES_PER_ELEMENT[LINEAR_TYPE.get(self.etype, self.etype)]]
+
+    def linear(self) -> "Mesh":
+        """The linear mesh on the corner nodes (same node numbering; mid-nodes unused)."""
+        if self.order == 1:
+            return self
+        return Mesh(self.nodes, self.corner_elements, LINEAR_TYPE[self.etype], self.node_sets,
+                    {}, self.element_sets)
+
     def centroids(self) -> np.ndarray:
-        return self.nodes[self.elements].mean(axis=1)
+        return self.nodes[self.corner_elements].mean(axis=1)
 
     def measures(self) -> np.ndarray:
         """Element length (bar), area (2D) or volume (3D)."""
+        if self.order == 2:  # isoparametric integration (curved edges are taken into account)
+            from .fem.elements import shape_gradients
+            return shape_gradients(self)[1].sum(axis=1)
         X = self.nodes[self.elements]
         if self.etype == "bar2":
             return np.linalg.norm(X[:, 1] - X[:, 0], axis=1)
@@ -84,11 +106,13 @@ class Mesh:
         raise ValueError(self.etype)
 
     def element_size(self) -> np.ndarray:
-        """Characteristic element size h_e (sqrt of area / cbrt of volume)."""
+        """Characteristic element size h_e (comparable with the Gmsh target size)."""
         m = self.measures()
         if self.etype == "bar2":
             return m
-        return m ** (1.0 / self.dim) * (1.52 if self.etype == "tri3" else 1.0)
+        # edge length of the equilateral triangle / regular tetrahedron of the same measure
+        factor = {"tri3": 1.52, "tri6": 1.52, "tet4": 2.04, "tet10": 2.04}.get(self.etype, 1.0)
+        return m ** (1.0 / self.dim) * factor
 
     def nodes_where(self, predicate: Callable[[np.ndarray], np.ndarray]) -> np.ndarray:
         """Indices of nodes whose coordinates satisfy predicate(xyz)->bool array."""

@@ -68,9 +68,52 @@ osop run examples/bracket_topology_adaptive.json -o results/bracket_adaptive
 
 ![adaptive vs uniform](../benchmarks/amr_bracket.png)
 
-On this problem, the adaptive run reaches the same compliance as a uniform mesh of the finest size (within 0.05%). It uses 61% of the DOF and runs 2.6× faster. The [adaptive refinement guide](../user-guide/adaptive.md) explains the method.
+On this problem, the adaptive run reaches the same compliance as a uniform mesh of the finest size (within 0.06%). It uses 60% of the DOF and runs 2.8× faster. The [adaptive refinement guide](../user-guide/adaptive.md) explains the method.
 
-## 3. Things to try
+## 3. Crisp designs: Heaviside projection or BESO
+
+The density filter leaves grey (intermediate) elements along the member boundaries. There are two ways to get a clear 0/1 layout.
+
+**SIMP with Heaviside projection.** See `examples/bracket_topology_heaviside.json`:
+
+```json
+"optimization": {"type": "topology", "volfrac": 0.4, "rmin": 3.0, "max_iter": 400, "passive_solid": ["rings"],
+                 "projection": true, "beta": 1, "beta_max": 32, "beta_interval": 40}
+```
+
+```bash
+osop run examples/bracket_topology_heaviside.json -o results/bracket_heaviside
+```
+
+The projection sharpness β doubles every 40 iterations, from 1 to 32. The result is a black-and-white design with a grayness of about 0.001 (compliance 78.87, 200 iterations):
+
+![bracket with projection](../figures/bracket_heaviside.png)
+
+**BESO.** Bi-directional Evolutionary Structural Optimization works with solid and void elements only. See `examples/bracket_topology_beso.json`:
+
+```json
+"optimization": {"type": "topology", "method": "beso", "volfrac": 0.4, "er": 0.02, "ar_max": 0.05,
+                 "rmin": 3.0, "passive_solid": ["rings"]}
+```
+
+```bash
+osop run examples/bracket_topology_beso.json -o results/bracket_beso
+```
+
+The volume decreases by 2% per iteration until it reaches 40%. BESO converges in 64 iterations to a compliance of 78.86, practically the same as the projected SIMP design:
+
+![bracket with BESO](../figures/bracket_beso.png)
+
+The same options work in Python:
+
+```python
+from osop.opt.topology import SIMPOptions, run_simp
+from osop.opt.beso import BESOOptions, run_beso
+res_h = run_simp(problem, SIMPOptions(volfrac=0.4, rmin=3.0, projection=True, max_iter=400))
+res_b = run_beso(problem, BESOOptions(volfrac=0.4, rmin=3.0))
+```
+
+## 4. Things to try
 
 - Lower `volfrac` to 0.3 and observe thinner members.
 - Increase `rmin` to get fewer, thicker members.

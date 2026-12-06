@@ -11,23 +11,27 @@ osop bench run fem_kirsch_plate -o bench_results
 
 Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a provenance record. `summary.json` collects them all. The reference results of the current version are in `docs/benchmarks/`.
 
-## Results (full run, OSOP 0.3.0)
+## Results (full run, OSOP 0.4.0)
 
 | Group | Benchmark | Reference | Pass criterion | Status |
 |---|---|---|---|---|
-| FEM | `fem_patch_test` | linear field reproduced exactly | max relative error < 1e-8 | PASS |
-| FEM | `fem_cantilever_timoshenko` | Timoshenko–Goodier cantilever | tip error < 1%; energy convergence rate > 0.85 (theory 1) | PASS |
+| FEM | `fem_patch_test` | linear field (tri3, quad4, tet4) and quadratic bending field (tri6, tet10) reproduced exactly | max relative error < 1e-8 | PASS |
+| FEM | `fem_cantilever_timoshenko` | Timoshenko–Goodier cantilever | tip error < 1%; energy rate > 0.85 (tri3/quad4, theory 1) and > 1.7 (tri6, theory 2) | PASS |
 | FEM | `fem_kirsch_plate` | Kirsch plate with hole, Kt = 3 | error decreases monotonically, finest < 5%; rate > 0.8 | PASS |
-| FEM | `fem_crosscheck_calculix` | CalculiX on the same mesh | 3D < 1e-5 relative; 2D < 2% | PASS |
-| FEM | `fem_3d_cantilever` | Timoshenko beam, tet4 | error decreases monotonically, finest < 10% | PASS |
+| FEM | `fem_crosscheck_calculix` | CalculiX on the same mesh (C3D4, C3D10, CPS3) | 3D < 1e-5 relative; 2D < 2% | PASS |
+| FEM | `fem_3d_cantilever` | Timoshenko beam, tet4 and tet10 | tet4 error decreases, finest < 10%; tet10 coarsest < 2% | PASS |
 | OPT | `opt_mbb_simp` | MBB beam, 60 × 20, V = 0.5 | volume exact, converged, FD sensitivity error < 1e-4 | PASS |
+| OPT | `opt_mbb_beso_heaviside` | MBB beam: SIMP-OC, SIMP-OC + Heaviside projection, BESO | all converged, volume exact; projected grayness < 0.01; BESO within 3% of Heaviside; FD error < 1e-4 | PASS |
 | OPT | `opt_sizing_10bar` | 10-bar truss, 5060.8 lb | weight within 0.1%; constraints satisfied | PASS |
 | OPT | `opt_rbf_hole_shape` | optimal hole: ellipse 2:1 | axis ratio within 15%; peak stress −25%; area kept | PASS |
 | AMR | `amr_kirsch` | exact Kirsch field | uniform needs > 2× DOF; effectivity in [0.8, 1.25] | PASS |
+| AMR | `amr_kirsch_3d` | exact plane-strain Kirsch field in a thick plate (tet4) | uniform needs > 2× DOF; effectivity in [0.7, 1.3] | PASS |
 | AMR | `amr_topology_bracket` | uniform fine-mesh SIMP | compliance within 3%, < 80% of the DOF, volume kept | PASS |
 
 ![MBB](benchmarks/mbb_simp.png)
+![BESO and Heaviside projection](benchmarks/mbb_beso_heaviside.png)
 ![Kirsch AMR](benchmarks/amr_kirsch.png)
+![3D AMR](benchmarks/amr_kirsch_3d.png)
 ![10-bar truss](benchmarks/truss10.png)
 ![RBF hole](benchmarks/rbf_hole.png)
 

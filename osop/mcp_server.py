@@ -124,6 +124,9 @@ def list_capabilities() -> dict:
                                 "boundaries": ["hole", "left", "bottom", "right", "top"], "regions": ["domain"]},
             "bracket": {"params": {"L": 120, "H": 60, "r_hole": 5, "edge": 12, "ring": 4},
                         "boundaries": ["bolt1", "bolt2", "load", "outer"], "regions": ["design", "rings"]},
+            "plate_with_hole_3d": {"params": {"W": "width", "H": "height", "R": "hole radius", "T": "thickness"},
+                                   "boundaries": ["hole", "left", "bottom", "right", "top", "front", "back"],
+                                   "regions": ["domain"]},
             "box": {"params": {"L": "x size", "W": "y size", "H": "z size"},
                     "boundaries": ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"], "regions": ["domain"]},
             "bracket3d": {"params": {"L": 120, "H": 60, "r_hole": 5, "edge": 12, "T": 8},
@@ -134,13 +137,21 @@ def list_capabilities() -> dict:
             "truss": {"params": {"nodes": "[[x,y],...]", "bars": "[[i,j],...]", "node_sets": "{name: [i,...]}"}},
         },
         "any_geometry_option": "'groups' with bounding boxes adds named boundary groups",
-        "element_types": ["tri3", "quad4 (mesh.quad=true)", "tet4 (3D)", "bar2 (truss)"],
+        "element_types": ["tri3", "quad4 (mesh.quad=true)", "tet4 (3D)", "tri6 / tet10 (mesh.order=2, quadratic)",
+                          "bar2 (truss)"],
+        "mesh_options": {"h": "element size", "quad": "2D quadrilaterals", "order": "1 linear, 2 quadratic",
+                         "refine": "[{near, size, dist}] local refinement",
+                         "adaptive": "{target_rel_error, max_cycles, h_min, h_max}: error-driven adaptive "
+                                     "analysis, 2D and 3D, linear elements"},
         "load_types": {"force": "total force vector distributed over a node set",
                        "traction": "surface traction (force per area) on a boundary"},
         "optimization": {
-            "topology": "SIMP + density filter + OC; keys volfrac, penal, rmin, max_iter, passive_solid, "
-                        "passive_void; add 'adaptive' {cycles, iters_per_cycle, final_iters, h_min, h_max} "
-                        "for adaptive mesh refinement (2D triangles)",
+            "topology": "method 'simp' (default): SIMP + density filter + OC; keys volfrac, penal, rmin, "
+                        "max_iter, passive_solid, passive_void; projection true (Heaviside, with beta, "
+                        "beta_max, beta_interval, eta) for crisp 0/1 designs; add 'adaptive' {cycles, "
+                        "iters_per_cycle, final_iters, h_min, h_max} for adaptive mesh refinement "
+                        "(2D triangles and 3D tetrahedra). method 'beso': bi-directional evolutionary "
+                        "optimization (0/1 design); keys volfrac, er, ar_max, rmin, penal, tau, max_iter",
             "shape_rbf": "RBF morphing of a hole boundary at constant area; keys hole, n_ctrl, max_iter",
             "sizing": "minimum-weight truss sizing; keys stress_limit, disp_limit, A_min, A_max",
         },

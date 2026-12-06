@@ -36,7 +36,7 @@ def build_mesh(project: dict) -> Mesh:
         return m
     ms = project.get("mesh", {})
     return M.generate(g, h=ms.get("h", 1.0), quad=ms.get("quad", False), refine=ms.get("refine"),
-                      h_min=ms.get("h_min"))
+                      h_min=ms.get("h_min"), order=ms.get("order", 1))
 
 
 def build_material(project: dict) -> Material:
@@ -76,6 +76,10 @@ def _passive_fn(opt: dict):
 
 OPTIMIZATION_TYPES = ("topology", "shape_rbf", "sizing")
 LOAD_TYPES = ("force", "traction")
+SIMP_KEYS = ("volfrac", "penal", "rmin", "move", "max_iter", "tol", "filter", "projection",
+             "beta", "beta_max", "beta_interval", "eta", "ctol")
+BESO_KEYS = ("volfrac", "er", "ar_max", "rmin", "penal", "xmin", "tau", "max_iter")
+TOPOLOGY_METHODS = ("simp", "beso")
 
 
 def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
@@ -102,6 +106,41 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
             build_material(project)
         except TypeError as exc:
             errors.append(f"invalid material: {exc}")
+    ms = project.get("mesh", {})
+    if ms.get("order", 1) not in (1, 2):
+        errors.append("mesh.order must be 1 (linear) or 2 (quadratic)")
+    elif ms.get("order", 1) == 2:
+        if ms.get("quad"):
+            errors.append("quadratic elements are triangles/tetrahedra: mesh.quad must be false with order 2")
+        if "adaptive" in ms or (opt or {}).get("adaptive"):
+            errors.append("adaptive refinement uses linear elements: set mesh.order to 1")
+    if "adaptive" in ms:
+        try:
+            from .amr.adapt import AMROptions
+            AMROptions(**ms["adaptive"])
+        except TypeError as exc:
+            errors.append(f"invalid mesh.adaptive options: {exc}")
+    if "adaptive" in ms and opt is not None:
+        errors.append("mesh.adaptive (adaptive analysis) cannot be combined with an optimization; "
+                      "use optimization.adaptive for adaptive topology optimization")
+    if opt is not None and opt.get("type") == "topology":
+        method = opt.get("method", "simp")
+        try:
+            if method == "beso":
+                from .opt.beso import BESOOptions
+                BESOOptions(**{k: opt[k] for k in BESO_KEYS if k in opt})
+                if "adaptive" in opt:
+                    errors.append("adaptive remeshing is available with method 'simp' only")
+                for k in ("projection", "filter", "move", "beta", "beta_max", "beta_interval", "eta"):
+                    if k in opt:
+                        warnings.append(f"option '{k}' is a SIMP option and is ignored by BESO")
+            elif method == "simp":
+                from .opt.topology import SIMPOptions
+                SIMPOptions(**{k: opt[k] for k in SIMP_KEYS if k in opt})
+            else:
+                errors.append(f"optimization.method must be one of {TOPOLOGY_METHODS}")
+        except (TypeError, ValueError) as exc:
+            errors.append(f"invalid topology options: {exc}")
     if errors:
         return {"valid": False, "errors": errors, "warnings": warnings, "mesh": None}
     try:
@@ -151,9 +190,19 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
 
     opt = project.get("optimization")
     results = {}
-    if opt is None or mesh.etype == "bar2" and opt.get("type") != "sizing":
+    if opt is None and "adaptive" in project.get("mesh", {}):
+        from .amr.adapt import AMROptions, adaptive_fem
+        a = project["mesh"]["adaptive"]
+        step(f"adaptive analysis (target relative error {a.get('target_rel_error', 0.02)})")
+        hist = adaptive_fem(project["geometry"], project["mesh"].get("h", 1.0), mat, lcf, AMROptions(**a))
+        mesh = hist[-1]["mesh"]
+        summary["final_mesh"] = mesh.summary()
+        results["cycles"] = [{k: v for k, v in r.items() if k not in ("mesh", "u")} for r in hist]
+        res = solve(mesh, mat, lcf(mesh))
+    elif opt is None or mesh.etype == "bar2" and opt.get("type") != "sizing":
         step("linear static analysis")
         res = solve(mesh, mat, lcf(mesh))
+    if opt is None or mesh.etype == "bar2" and opt.get("type") != "sizing":
         sig = element_stress(mesh, mat, res.u)
         vm = von_mises(sig)
         results.update({"compliance": res.compliance, "max_displacement": float(np.abs(res.u).max()),
@@ -168,13 +217,20 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
                                 deformed=res.displacement,
                                 scale=0.05 * np.ptp(mesh.nodes) / max(np.abs(res.u).max(), 1e-30))
             viz.save(ax, os.path.join(outdir, "von_mises.png"))
+            if "final_mesh" in summary:
+                viz.save(viz.plot_mesh(mesh, lw=0.1), os.path.join(outdir, "final_mesh.png"))
     elif opt["type"] == "topology":
         from .amr.adapt import AdaptiveTopologyOptions, adaptive_topology
         from .opt.topology import SIMPOptions, TopologyProblem, run_simp
-        so = SIMPOptions(**{k: opt[k] for k in ("volfrac", "penal", "rmin", "move", "max_iter", "tol", "filter")
-                            if k in opt})
+        so = SIMPOptions(**{k: opt[k] for k in SIMP_KEYS if k in opt})
         pf = _passive_fn(opt)
-        if "adaptive" in opt:
+        if opt.get("method", "simp") == "beso":
+            from .opt.beso import BESOOptions, run_beso
+            step("topology optimisation (BESO, soft-kill)")
+            s, v = pf(mesh)
+            r = run_beso(TopologyProblem(mesh, mat, lcf(mesh), s, v),
+                         BESOOptions(**{k: opt[k] for k in BESO_KEYS if k in opt}))
+        elif "adaptive" in opt:
             a = opt["adaptive"]
             step(f"adaptive topology optimisation ({a.get('cycles', 3)} remeshing cycles)")
             ao = AdaptiveTopologyOptions(simp=so, **{k: v for k, v in a.items()})
@@ -183,7 +239,7 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
             r = out["result"]
             results["cycles"] = out["cycles"]
         else:
-            step("topology optimisation (SIMP-OC)")
+            step("topology optimisation (SIMP-OC" + (", Heaviside projection)" if so.projection else ")"))
             s, v = pf(mesh)
             r = run_simp(TopologyProblem(mesh, mat, lcf(mesh), s, v), so)
         results.update({"compliance": r.compliance, "volume_fraction": r.volume_fraction,

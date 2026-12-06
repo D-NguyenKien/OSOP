@@ -29,9 +29,9 @@
   "name": "opt_rbf_hole_shape",
   "group": "OPT",
   "description": "RBF shape optimisation of a hole under biaxial stress (sx:sy = 1:2) at constant hole area. Theory (infinite plate): optimum is an ellipse with axis ratio sy/sx = 2 and uniform hoop stress sx+sy = 3 (circle: peak 5).",
-  "runtime_s": 1.915,
+  "runtime_s": 1.779,
   "provenance": {
-    "osop_version": "0.3.0",
+    "osop_version": "0.4.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -40,11 +40,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T08:30:29",
+    "timestamp": "2026-12-06T10:27:25",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "9c44bee"
+    "git_commit": "550d733"
   }
 }

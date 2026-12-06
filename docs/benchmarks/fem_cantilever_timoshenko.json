@@ -55,16 +55,50 @@
         0.11347463604945182
       ],
       "energy_rate": 0.9718640426902717
+    },
+    "tri6": {
+      "h": [
+        12.0,
+        6.0,
+        3.0,
+        1.5
+      ],
+      "n_dofs": [
+        326,
+        326,
+        746,
+        2730
+      ],
+      "tip_deflection": [
+        0.008899163582983718,
+        0.008899163582983718,
+        0.00890010059724764,
+        0.008900010795705949
+      ],
+      "tip_exact": 0.0089,
+      "tip_rel_error": [
+        9.397944003162564e-05,
+        9.397944003162564e-05,
+        1.130306153254369e-05,
+        1.2130006684255855e-06
+      ],
+      "energy_rel_error": [
+        0.013548950718573212,
+        0.013548950718573212,
+        0.005289067651288713,
+        0.0014062418289775074
+      ],
+      "energy_rate": 1.9111687151701238
     }
   },
-  "criterion": "quad4 finest tip error < 1% (2% quick); asymptotic energy rate > 0.85 (theory: 1)",
+  "criterion": "quad4 finest tip error < 1% (2% quick); asymptotic energy rate > 0.85 for tri3/quad4 (theory: 1) and > 1.7 for tri6 (theory: 2); tri6 tip error < 0.1%",
   "passed": true,
   "name": "fem_cantilever_timoshenko",
   "group": "FEM",
-  "description": "Plane-stress cantilever with parabolic end shear (exact Timoshenko-Goodier solution). Mesh refinement study: tip deflection error and energy-norm error convergence rate (expected ~1).",
-  "runtime_s": 0.101,
+  "description": "Plane-stress cantilever with parabolic end shear (exact Timoshenko-Goodier solution). Mesh refinement study: tip deflection error and energy-norm error convergence rate (expected 1 for tri3/quad4 and 2 for tri6).",
+  "runtime_s": 0.201,
   "provenance": {
-    "osop_version": "0.3.0",
+    "osop_version": "0.4.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -73,11 +107,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T08:30:20",
+    "timestamp": "2026-12-06T10:27:07",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "9c44bee"
+    "git_commit": "550d733"
   }
 }

@@ -2,7 +2,8 @@
 """Meshing with the Gmsh API: geometry spec -> osop.model.Mesh.
 
 Supports global size, local refinement near named boundaries, quad recombination
-(2D), and a background size field defined on a previous mesh (used by AMR).
+(2D), quadratic elements (tri6, tet10), and a background size field defined on a
+previous mesh (used by AMR).
 """
 from __future__ import annotations
 
@@ -14,7 +15,42 @@ import numpy as np
 from . import geometry
 from .model import Mesh
 
-GMSH_TYPES = {1: ("line2", 2), 2: ("tri3", 3), 3: ("quad4", 4), 4: ("tet4", 4)}
+GMSH_TYPES = {1: ("line2", 2), 2: ("tri3", 3), 3: ("quad4", 4), 4: ("tet4", 4),
+              8: ("line3", 3), 9: ("tri6", 6), 11: ("tet10", 10)}
+
+
+# node permutation swapping corners 1 and 2 (and the matching mid-nodes): reverses orientation
+_FLIP = {"tri3": [0, 2, 1], "tri6": [0, 2, 1, 5, 4, 3], "tet4": [0, 2, 1, 3],
+         "tet10": [0, 2, 1, 3, 6, 5, 4, 7, 9, 8]}
+
+
+def _size_callback(bg_mesh: Mesh, node_sizes: np.ndarray, k: int = 4):
+    """Mesh-size callback interpolating nodal target sizes of a background mesh
+    (inverse-distance weighting of the k nearest background nodes; used in 3D)."""
+    from scipy.spatial import cKDTree
+    used = np.unique(bg_mesh.corner_elements)
+    tree = cKDTree(bg_mesh.nodes[used])
+    sizes = np.asarray(node_sizes, float)[used]
+    k = min(k, len(used))
+
+    def cb(dim, tag, x, y, z, lc):
+        d, i = tree.query((x, y, z)[: bg_mesh.dim], k=k)
+        w = 1.0 / (np.atleast_1d(d) + 1e-12) ** 2
+        return float(min(lc, (w @ sizes[np.atleast_1d(i)]) / w.sum()))
+
+    return cb
+
+
+def _gmsh_permutation(gmsh_type: int, etype: str) -> np.ndarray:
+    """perm such that osop_connectivity = gmsh_connectivity[:, perm] (matched by reference
+    coordinates; Gmsh and VTK/CalculiX differ in the tet10 edge order)."""
+    from .fem.elements import reference_nodes
+    ref = reference_nodes(etype)
+    g = gmsh.model.mesh.getElementProperties(gmsh_type)[4].reshape(-1, ref.shape[1])
+    perm = np.array([int(np.argmin(np.linalg.norm(g - r, axis=1))) for r in ref])
+    if not np.allclose(g[perm], ref):
+        raise RuntimeError(f"cannot match Gmsh node ordering for {etype}")
+    return perm
 
 
 @contextlib.contextmanager
@@ -36,19 +72,23 @@ def gmsh_session(verbose: bool = False):
 def _set_background_view(bg_mesh: Mesh, node_sizes: np.ndarray):
     """Create a list-based post-processing view holding target sizes and use it as size field."""
     view = gmsh.view.add("osop_size")
+    # inflate the background mesh very slightly about its centre so that it covers the true
+    # (curved, round-off perturbed) geometry: Gmsh aborts on queries outside its octree
     X = bg_mesh.nodes
-    el = bg_mesh.elements
-    if bg_mesh.etype == "tri3":
+    c = 0.5 * (X.min(axis=0) + X.max(axis=0))
+    X = c + (X - c) * (1.0 + 1e-3)
+    el = bg_mesh.corner_elements
+    if bg_mesh.etype in ("tri3", "tri6"):
         xyz = np.zeros((len(el), 3, 3))
         xyz[:, :, :2] = X[el]
         data = np.concatenate([xyz.transpose(0, 2, 1).reshape(len(el), 9), node_sizes[el]], axis=1)
         gmsh.view.addListData(view, "ST", len(el), data.ravel().tolist())
-    elif bg_mesh.etype == "tet4":
+    elif bg_mesh.etype in ("tet4", "tet10"):
         xyz = X[el]
         data = np.concatenate([xyz.transpose(0, 2, 1).reshape(len(el), 12), node_sizes[el]], axis=1)
         gmsh.view.addListData(view, "SS", len(el), data.ravel().tolist())
     else:
-        raise ValueError("background size field needs a tri3 or tet4 mesh")
+        raise ValueError("background size field needs a triangle or tetrahedron mesh")
     f = gmsh.model.mesh.field.add("PostView")
     gmsh.model.mesh.field.setNumber(f, "ViewTag", view)
     return f
@@ -56,15 +96,22 @@ def _set_background_view(bg_mesh: Mesh, node_sizes: np.ndarray):
 
 def generate(spec: dict, h: float, *, quad: bool = False, refine: list | None = None,
              size_field: tuple[Mesh, np.ndarray] | None = None, h_min: float | None = None,
-             algorithm: int | None = None, verbose: bool = False, save: str | None = None) -> Mesh:
+             algorithm: int | None = None, order: int = 1, verbose: bool = False,
+             save: str | None = None) -> Mesh:
     """Mesh the geometry described by `spec`.
 
     h           : global target element size
     quad        : recombine triangles into quads (2D)
+    order       : 1 linear elements (tri3/quad4/tet4), 2 quadratic elements (tri6/tet10);
+                  mid-nodes are placed on the curved CAD boundary
     refine      : [{"near": boundary_name, "size": h_local, "dist": d}] local refinement
     size_field  : (old_mesh, nodal_sizes) background size field (AMR)
     save        : optional path to also write the native Gmsh .msh file
     """
+    if order not in (1, 2):
+        raise ValueError("order must be 1 or 2")
+    if order == 2 and quad:
+        raise ValueError("quadratic elements are tri6/tet10: use quad=False with order=2")
     with gmsh_session(verbose):
         groups = geometry.build(spec)
         dim = geometry.model_dim()
@@ -84,11 +131,17 @@ def generate(spec: dict, h: float, *, quad: bool = False, refine: list | None = 
             gmsh.model.mesh.field.setNumber(ft, "DistMin", r.get("dist_min", 0.0))
             gmsh.model.mesh.field.setNumber(ft, "DistMax", r.get("dist", 5 * r["size"]))
             fields.append(ft)
+        size_cb = None
         if size_field is not None:
-            fields.append(_set_background_view(*size_field))
+            if dim == 2:
+                fields.append(_set_background_view(*size_field))
+            else:  # 3D: Gmsh's list-view octree is not robust here -> size callback
+                size_cb = _size_callback(*size_field)
             opt("Mesh.MeshSizeExtendFromBoundary", 0)
             opt("Mesh.MeshSizeFromPoints", 0)
             opt("Mesh.MeshSizeFromCurvature", 0)
+        if size_cb is not None:
+            gmsh.model.mesh.setSizeCallback(size_cb)
         if fields:
             fmin = gmsh.model.mesh.field.add("Min")
             gmsh.model.mesh.field.setNumbers(fmin, "FieldsList", fields)
@@ -108,7 +161,16 @@ def generate(spec: dict, h: float, *, quad: bool = False, refine: list | None = 
         for name, tags in groups["regions"].items():
             if tags:
                 gmsh.model.addPhysicalGroup(dim, tags, name=name)
-        gmsh.model.mesh.generate(dim)
+        try:
+            gmsh.model.mesh.generate(dim)
+        finally:
+            if size_cb is not None:
+                gmsh.model.mesh.removeSizeCallback()
+        if order == 2:
+            gmsh.model.mesh.setOrder(2)
+            # untangle elements whose curved edges fold them (coarse meshes on small holes)
+            gmsh.model.mesh.optimize("HighOrderElastic")
+            gmsh.model.mesh.optimize("HighOrder")
         if save:
             gmsh.write(save)
         return _extract(groups, dim)
@@ -123,6 +185,8 @@ def _extract(groups: dict, dim: int) -> Mesh:
         raise RuntimeError(f"mixed element types {names}; mesh must contain one element type")
     etype, nen = GMSH_TYPES[int(types[0])]
     conn_tags = el_nodes[0].reshape(-1, nen)
+    if etype in ("tri6", "tet10"):
+        conn_tags = conn_tags[:, _gmsh_permutation(int(types[0]), etype)]
     used = np.unique(conn_tags)
     tag2idx = np.full(int(node_tags.max()) + 1, -1, dtype=np.int64)
     tag2idx[used] = np.arange(len(used))
@@ -131,6 +195,11 @@ def _extract(groups: dict, dim: int) -> Mesh:
     nodes = coords[pos, :dim]
     elements = tag2idx[conn_tags]
     eltag2idx = {int(t): i for i, t in enumerate(el_tags[0])}
+
+    if etype in _FLIP:  # positive orientation (required by CalculiX and the quad4 kernel)
+        Xc = nodes[elements[:, 1:dim + 1]] - nodes[elements[:, [0]]]
+        flip = np.linalg.det(Xc) < 0
+        elements[flip] = elements[flip][:, _FLIP[etype]]
 
     if etype == "quad4":  # ensure counter-clockwise ordering
         X = nodes[elements]

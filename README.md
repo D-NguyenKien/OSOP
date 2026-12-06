@@ -18,7 +18,7 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
 | **Affiliation** | School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam |
 | **Email** | d.nguyenkien@haui.edu.vn or nkdung@hotmail.com |
 | **ORCID** | [0000-0002-6406-1158](https://orcid.org/0000-0002-6406-1158) |
-| **Version** | 0.3.0 (development version) |
+| **Version** | 0.4.0 (development version) |
 | **Copyright** | © 2026 D. Nguyen Kien |
 | **License** | MIT – see [LICENSE](LICENSE) |
 
@@ -30,13 +30,13 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
 ## Key features
 
 - **Optimization-first.** The finite element core is the analysis engine of the design loop.
-- **CAD and meshing.** Parametric geometry on the OpenCASCADE kernel, STEP/IGES/BREP import and STEP export, and 2D/3D meshing with Gmsh (tri3, quad4, tet4). Supports local refinement and background size fields.
-- **Verified FEM.** Linear elastostatics with bar2, tri3, quad4 and tet4 elements and vectorised sparse assembly. Verified against analytical solutions and the CalculiX solver.
+- **CAD and meshing.** Parametric geometry on the OpenCASCADE kernel, STEP/IGES/BREP import and STEP export, and 2D/3D meshing with Gmsh: linear (tri3, quad4, tet4) and quadratic (tri6, tet10) elements, with curved mid-nodes on the CAD geometry. Supports local refinement and background size fields.
+- **Verified FEM.** Linear elastostatics with bar2, tri3, tri6, quad4, tet4 and tet10 elements (isoparametric) and vectorised sparse assembly. Verified against analytical solutions (including higher-order patch tests) and the CalculiX solver.
 - **Optimization methods:**
-  - topology optimization (SIMP + density filter + Optimality Criteria) on any mesh, 2D or 3D;
+  - topology optimization (SIMP + density filter, optional Heaviside projection with β-continuation) with the Optimality Criteria, and bi-directional evolutionary structural optimization (BESO, soft-kill), on any mesh, 2D or 3D;
   - sizing optimization of trusses (SLSQP with analytic sensitivities);
   - shape optimization by radial-basis-function (RBF) mesh morphing.
-- **Adaptive Structural Optimization.** The ZZ error estimator and the density-gradient indicator drive remeshing inside the topology optimization loop, with design-field transfer and volume preservation.
+- **Adaptive Structural Optimization.** The ZZ error estimator and the density-gradient indicator drive remeshing of the CAD geometry inside the topology optimization loop, in 2D and 3D, with design-field transfer and volume preservation. Error-driven adaptive analysis is also available on its own.
 - **Benchmark Hub.** Standard problems with pass/fail criteria and a reproducibility record for every run (versions, parameters, timings).
 - **Automation.** JSON project files with validation, a command-line interface and a Python API.
 - **AI-ready.** An MCP server lets AI assistants (Claude Desktop, Claude Code, IDE agents) set up, validate, run and inspect models through controlled tools.
@@ -49,7 +49,7 @@ git clone https://github.com/D-NguyenKien/OSOP.git osop && cd osop
 pip install -e .                 # numpy, scipy, matplotlib, gmsh
 pip install -e ".[dev,mcp]"      # optional: tests and the MCP server
 pytest -q -m "not slow"          # fast test suite
-pytest -q                        # all 37 tests, a few minutes
+pytest -q                        # all 55 tests, a few minutes
 ```
 
 On Linux, Gmsh needs a few system libraries. On Ubuntu/Debian:
@@ -64,6 +64,10 @@ osop validate examples/bracket_fem.json            # check a project without sol
 osop run examples/bracket_fem.json                 # 2D FEM analysis of an automotive bracket
 osop run examples/bracket3d_fem.json               # 3D FEM analysis (tet4)
 osop run examples/bracket_topology_adaptive.json   # adaptive topology optimization (~45 s)
+osop run examples/bracket_topology_heaviside.json      # SIMP + Heaviside projection: crisp 0/1 design
+osop run examples/bracket_topology_beso.json           # BESO: solid/void design
+osop run examples/bracket3d_quadratic.json        # 3D analysis with quadratic tetrahedra (tet10)
+osop run examples/plate_hole_3d_adaptive.json     # 3D error-driven adaptive analysis
 osop run examples/hole_shape_rbf.json              # RBF shape optimization
 osop run examples/truss10_sizing.json              # sizing of the classic 10-bar truss
 osop cad examples/bracket_cad.json -o bracket.step # export parametric geometry to STEP
@@ -137,18 +141,21 @@ Tools: `list_capabilities`, `list_examples`, `get_example`, `validate_project`, 
 
 ## Verification (Benchmark Hub)
 
-All 10 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](docs/TECHNICAL_REPORT.md).
+All 12 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](docs/TECHNICAL_REPORT.md).
 
 | Benchmark | Reference | OSOP result |
 |---|---|---|
-| Patch test (tri3, quad4, tet4) | exact linear field | error ~1e-15 |
-| Cantilever, Timoshenko–Goodier | exact elasticity solution | tip deflection error 0.18%; energy-norm convergence rate 1.00 |
+| Patch tests (tri3, quad4, tet4; tri6, tet10) | exact linear / quadratic field | error ~1e-15 |
+| Cantilever, Timoshenko–Goodier | exact elasticity solution | quad4 tip error 0.18%, energy rate 1.00; tri6 tip error 1.2e-6, energy rate 1.91 (theory 2) |
 | Plate with hole (Kirsch) | exact solution, Kt = 3 | Kt = 2.89 on the finest mesh; rate 1.00 |
-| Cross-check with CalculiX | same mesh and loads | 3D difference 3.7e-7 |
+| Cross-check with CalculiX | same mesh and loads | 3D difference: tet4 3.7e-7, tet10 (C3D10) 2.2e-7 |
+| 3D cantilever, beam theory | Timoshenko beam | tet10 on the coarsest mesh 0.9%; tet4 needs much finer meshes |
+| MBB beam, SIMP + Heaviside projection vs BESO | same optimum, crisp design | BESO within 0.2% of SIMP + Heaviside in 61 vs 162 iterations; projected grayness 4e-4 |
 | 10-bar truss sizing | 5060.8 lb (literature) | 5060.85 lb |
 | RBF hole shape, biaxial 1:2 | ellipse with axis ratio 2, peak stress 3 | axis ratio 2.18, peak stress 5.03 → 3.28 |
-| AMR, Kirsch problem | uniform refinement | 5.1× fewer DOF for the same exact error |
-| Adaptive topology optimization, bracket | uniform fine mesh | same compliance (+0.05%) with 61% of the DOF, 2.6× faster |
+| AMR, Kirsch problem | uniform refinement | 5.2× fewer DOF for the same exact error |
+| 3D AMR, thick plate with hole (exact plane-strain solution) | uniform tet4 refinement | 6.6× fewer DOF for the same exact error; effectivity 0.91–0.96 |
+| Adaptive topology optimization, bracket | uniform fine mesh | same compliance (+0.06%) with 60% of the DOF, 2.8× faster |
 
 ## Repository layout
 
@@ -158,7 +165,7 @@ All 10 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 | `osop/geometry.py` | parametric OpenCASCADE geometry, CAD import/export, named boundary groups |
 | `osop/mesh.py` | Gmsh meshing, local refinement, background size fields |
 | `osop/fem/` | elements, sparse assembly, loads, solvers, post-processing |
-| `osop/opt/` | topology (SIMP-OC), sizing (truss), shape (RBF morphing) |
+| `osop/opt/` | topology (SIMP-OC, Heaviside projection; BESO), sizing (truss), shape (RBF morphing) |
 | `osop/amr/` | error estimation, marking, remeshing, field transfer, adaptive loops |
 | `osop/benchmarks/` | analytical solutions, benchmark definitions, provenance |
 | `osop/workflow.py`, `osop/cli.py` | project workflow, validation and command-line interface |
@@ -172,9 +179,6 @@ All 10 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 ## Planned work
 
 - FreeCAD workbench (graphical user interface)
-- Quadratic elements (tri6, tet10)
-- 3D adaptive mesh refinement
-- Heaviside projection and the MMA optimizer
 - BESO and level-set methods
 - Adjoint sensitivities for shape optimization
 - A C++/PETSc back end for large models
@@ -183,14 +187,14 @@ All 10 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 
 If you use OSOP in your research, please cite it. Citation metadata is provided in [`CITATION.cff`](CITATION.cff); GitHub's **"Cite this repository"** button exports it as APA or BibTeX.
 
-> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (Version 0.3.0) [Computer software].
+> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (Version 0.4.0) [Computer software].
 > https://github.com/D-NguyenKien/OSOP
 
 ```bibtex
 @software{NguyenKien_OSOP_2026,
   author  = {Nguyen Kien, D.},
   title   = {{OSOP - Open Structural Optimization Platform}},
-  version = {0.3.0},
+  version = {0.4.0},
   year    = {2026},
   url     = {https://github.com/D-NguyenKien/OSOP},
   license = {MIT}
