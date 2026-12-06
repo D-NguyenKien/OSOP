@@ -1,0 +1,45 @@
+{
+  "metrics": {
+    "cantilever_weight": 19.365235061429967,
+    "exact_weight": 19.365235061429605,
+    "weight_error": 1.865174681370263e-14,
+    "max_size_error": 4.0190073491430667e-14,
+    "iterations": 87,
+    "sensitivity_fd_error": 2.800692397311295e-08,
+    "portal_weight": 0.6818728222818355,
+    "portal_sizes": [
+      20.0,
+      137.8314960479204,
+      137.83149604792038,
+      105.52573325010273
+    ],
+    "portal_stress_ratio": 1.0000000000000029,
+    "portal_disp_ratio": 0.9484064494324574
+  },
+  "figures": [
+    "docs/benchmarks/frame_sizing.png"
+  ],
+  "passed": true,
+  "criterion": "cantilever weight within 1e-6 and sizes within 1e-4 of the closed form; FD sensitivity error < 1e-5; portal frame feasible (stress and drift ratios <= 1)",
+  "name": "opt_frame_sizing",
+  "group": "OPT",
+  "description": "Frame sizing: (a) stepped cantilever with a tip load, whose minimum-weight design is the fully stressed design h_i = sqrt(6 M_i / (b sigma)) (closed form); (b) statically indeterminate portal frame with stress and drift limits: analytic sensitivities against finite differences, constraints met.",
+  "runtime_s": 0.528,
+  "provenance": {
+    "osop_version": "0.5.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T11:54:58",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "5135902"
+  }
+}

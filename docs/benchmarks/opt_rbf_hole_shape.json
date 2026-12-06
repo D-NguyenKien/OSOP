@@ -1,37 +1,38 @@
 {
   "metrics": {
     "max_vm_initial": 5.032288944470511,
-    "max_vm_optimised": 3.2812429171641226,
+    "max_vm_optimised": 3.2810645209278664,
     "theory_optimum": 3.0,
-    "axis_ratio": 2.1846667994933364,
+    "axis_ratio": 2.1844376559467094,
     "axis_ratio_theory": 2.0,
     "semi_axes": [
-      0.6727449353507511,
-      1.4697235247880769
+      0.6727893144552961,
+      1.4696663130147205
     ],
-    "area_change": -1.2418328945191397e-12,
+    "area_change": -2.1661175160107208e-12,
     "iterations": 21,
     "design": [
-      -0.32725506464856086,
-      -0.29935393258098025,
-      -0.20620382165113402,
-      -0.021662134425656922,
-      0.2716105860982965,
-      0.4697235248010948
+      -0.3272106855440158,
+      -0.29931174851937586,
+      -0.20617048210276875,
+      -0.021650783177258416,
+      0.2715789632840598,
+      0.4696663130277368
     ],
-    "n_dofs": 1206
+    "n_dofs": 1206,
+    "adjoint_gradient_error": 4.688224700920605e-06
   },
   "figures": [
     "docs/benchmarks/rbf_hole.png"
   ],
-  "criterion": "axis ratio within 15% of 2; peak stress reduced > 25%; hole area preserved",
+  "criterion": "axis ratio within 15% of 2; peak stress reduced > 25%; hole area preserved; adjoint gradient within 1e-4 of finite differences",
   "passed": true,
   "name": "opt_rbf_hole_shape",
   "group": "OPT",
-  "description": "RBF shape optimisation of a hole under biaxial stress (sx:sy = 1:2) at constant hole area. Theory (infinite plate): optimum is an ellipse with axis ratio sy/sx = 2 and uniform hoop stress sx+sy = 3 (circle: peak 5).",
-  "runtime_s": 1.779,
+  "description": "RBF shape optimisation of a hole under biaxial stress (sx:sy = 1:2) at constant hole area. Theory (infinite plate): optimum is an ellipse with axis ratio sy/sx = 2 and uniform hoop stress sx+sy = 3 (circle: peak 5). Gradients by the semi-analytic adjoint method, checked against central finite differences.",
+  "runtime_s": 2.3,
   "provenance": {
-    "osop_version": "0.4.0",
+    "osop_version": "0.5.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -40,11 +41,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T10:27:25",
+    "timestamp": "2026-12-06T11:57:39",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "550d733"
+    "git_commit": "5135902"
   }
 }

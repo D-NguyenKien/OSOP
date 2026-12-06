@@ -10,6 +10,7 @@ A project file is a JSON document that fully describes one run. You can run it w
   "material": {...},
   "boundary_conditions": [...],
   "loads": [...],
+  "analysis": {...},
   "optimization": {...}
 }
 ```
@@ -18,11 +19,13 @@ A project file is a JSON document that fully describes one run. You can run it w
 |---|---|---|
 | `name` | no | run name (default: the file name) |
 | `geometry` | yes | the part; see [Geometry and meshing](geometry-and-meshing.md) |
-| `mesh` | no | meshing controls (ignored for `truss`) |
+| `mesh` | no | meshing controls (ignored for `truss` and `frame`) |
 | `material` | yes | linear elastic isotropic material |
 | `boundary_conditions` | yes | prescribed displacements |
-| `loads` | yes | forces or tractions |
-| `optimization` | no | without it, OSOP runs a linear static analysis |
+| `loads` | yes* | forces or tractions (*not needed for modal analysis and frequency optimization) |
+| `load_cases` | no | several load cases instead of `loads` (topology optimization only) |
+| `analysis` | no | `{"type": "static"}` (default) or `{"type": "modal", "n_modes": 6}` |
+| `optimization` | no | without it, OSOP runs the analysis only |
 
 ## `mesh`
 
@@ -41,7 +44,7 @@ A project file is a JSON document that fully describes one run. You can run it w
 |---|---|---|
 | `E` | required | Young's modulus |
 | `nu` | required | Poisson's ratio |
-| `rho` | 0 | density (used for the truss weight) |
+| `rho` | 0 | density: truss and frame weight; mass for modal analysis and frequency optimization (required there) |
 | `thickness` | 1 | 2D: plate thickness. Truss: default bar area. |
 | `plane` | `"stress"` | 2D: `"stress"` or `"strain"` |
 | `name` | `"material"` | label |
@@ -51,7 +54,7 @@ A project file is a JSON document that fully describes one run. You can run it w
 A list of entries of the form `{"set": "left", "components": [0, 1], "value": 0.0}`.
 
 - `set`: a node set name, or a list of names.
-- `components`: displacement components to fix (0 = x, 1 = y, 2 = z). Default: all.
+- `components`: displacement components to fix (0 = x, 1 = y, 2 = z; for frames 2 is the rotation). Default: all.
 - `value`: prescribed displacement. Default 0.
 
 ## `loads`
@@ -61,9 +64,31 @@ A list of entries of the form `{"set": "left", "components": [0, 1], "value": 0.
 | `force` | `set`, `vector` | a **total** force vector, divided equally over the nodes of a node set |
 | `traction` | `set`, `vector` | a traction (force per unit area, or per unit length × thickness in 2D), integrated over a boundary facet set |
 
+For a `frame`, `force` loads are `[Fx, Fy]` or `[Fx, Fy, Mz]` per node of the set (not divided).
+
+## `load_cases`
+
+```json
+"load_cases": [{"name": "up", "weight": 1.0, "loads": [...], "boundary_conditions": [...]}, ...]
+```
+
+| Key | Default | Description |
+|---|---|---|
+| `name` | `case_i` | label |
+| `weight` | 1.0 | weight of the case compliance in the objective |
+| `loads` | required | loads of this case (same format as `loads`) |
+| `boundary_conditions` | top-level ones | supports of this case |
+
+## `analysis`
+
+| Key | Default | Description |
+|---|---|---|
+| `type` | `"static"` | `"static"` or `"modal"` (natural frequencies; needs `material.rho`; not combined with `optimization`) |
+| `n_modes` | 6 | modal: number of modes |
+
 ## `optimization`
 
-`type` is one of `topology`, `shape_rbf` or `sizing`.
+`type` is one of `topology`, `shape_rbf`, `sizing` or `frame_sizing`.
 
 ### `topology` (SIMP)
 
@@ -76,7 +101,8 @@ A list of entries of the form `{"set": "left", "components": [0, 1], "value": 0.
 | `max_iter` | 100 | maximum iterations |
 | `tol` | 0.01 | convergence tolerance (maximum density change) |
 | `filter` | `"density"` | `"density"` or `"sensitivity"` |
-| `method` | `"simp"` | `"simp"` (SIMP with Optimality Criteria) or `"beso"` (soft-kill BESO, keys below) |
+| `objective` | `"compliance"` | `"compliance"`, `"stress"` (BESO, keys below) or `"frequency"` (SIMP, keys below) |
+| `method` | `"simp"` | `"simp"` (SIMP with Optimality Criteria) or `"beso"` (soft-kill BESO, keys below); `"beso"` for the stress objective |
 | `projection` | false | Heaviside projection of the filtered densities, for crisp 0/1 designs (needs `filter: "density"`) |
 | `beta`, `beta_max` | 1, 32 | initial and final projection sharpness |
 | `beta_interval` | 40 | iterations between doublings of `beta` (continuation) |
@@ -99,6 +125,31 @@ With `"method": "beso"` the keys are:
 | `max_iter` | 300 | maximum iterations |
 | `passive_solid` / `passive_void` | [] | element set names that stay solid or void |
 
+With `"objective": "stress"` (BESO), the BESO keys plus:
+
+| Key | Default | Description |
+|---|---|---|
+| `stress_weight` | 0.5 | weight \(w\) of the p-norm stress in \(J = (1-w)c/c_0 + wP/P_0\) (0: compliance BESO) |
+| `pnorm` | 8 | p-norm exponent |
+| `q` | 0.5 | stress relaxation exponent |
+
+With `"objective": "frequency"` (SIMP, maximum fundamental eigenfrequency):
+
+| Key | Default | Description |
+|---|---|---|
+| `volfrac`, `penal`, `rmin` | 0.5, 3, 1.5 | as for SIMP |
+| `move` | 0.05 | OC move limit |
+| `eta_oc` | 0.3 | damping exponent of the OC update |
+| `max_iter` | 300 | maximum iterations |
+| `tol`, `ftol` | 5e-3, 1e-4 | converged when the density change < `tol`, or the relative change of \(\omega_1\) over 10 iterations < `ftol` |
+| `n_modes` | 4 | eigenpairs computed per iteration |
+| `mode_tol` | 0.02 | relative gap below which eigenvalues are treated as repeated |
+| `aggregate` | 0 | > 0: maximize a smooth p-mean of the computed eigenvalues with this exponent instead of \(\lambda_1\) |
+| `drop_tol` | 0.2 | a step that lowers \(\omega_1\) by more than this fraction of the best design of the current projection phase is rejected |
+| `projection`, `beta`, `beta_max`, `beta_interval`, `eta` | false, 1, 16, 50, 0.5 | Heaviside projection |
+| `point_masses` | [] | non-structural masses `{"set": NAME, "mass": m}` (shared by the nodes of the set) or `{"at": [x, y], "mass": m}` (nearest node) |
+| `passive_solid` / `passive_void` | [] | element set names |
+
 ### `shape_rbf`
 
 | Key | Default | Description |
@@ -110,6 +161,7 @@ With `"method": "beso"` the keys are:
 | `n_ctrl` | 6 | number of control points |
 | `p_norm` | 16 | exponent of the p-norm stress objective |
 | `max_iter` | 60 | SLSQP iterations |
+| `gradient` | `"adjoint"` | `"adjoint"` (one FE solve per iteration) or `"fd"` (finite differences) |
 
 ### `sizing` (trusses only)
 
@@ -118,6 +170,15 @@ With `"method": "beso"` the keys are:
 | `stress_limit` | required | allowed absolute stress |
 | `disp_limit` | – | allowed absolute nodal displacement |
 | `A_min`, `A_max` | 0.1, 100 | area bounds |
+
+### `frame_sizing` (frames only)
+
+| Key | Default | Description |
+|---|---|---|
+| `stress_limit` | required | allowed absolute extreme-fibre stress |
+| `disp_limit` | – | allowed absolute nodal translation |
+| `s_min`, `s_max` | 1, 100 | section-size bounds (rectangle height or circle diameter) |
+| `max_iter` | 200 | SLSQP iterations |
 
 ## Outputs
 
@@ -128,4 +189,5 @@ With `"method": "beso"` the keys are:
 | `project.json` | a copy of the input |
 | `results.json` | summary, results, iteration history, log, and the provenance record |
 | `results.vtu` | mesh with displacement, stress or density (open in ParaView) |
-| `von_mises.png`, `design.png`, `final_mesh.png`, `shape.png` | plots (2D only; which ones depends on the run type) |
+| `mode_k.vtu` | modal analysis: mode shapes |
+| `von_mises.png`, `design.png`, `final_mesh.png`, `shape.png`, `mode_1.png`, `frame.png` | plots (2D only; which ones depends on the run type) |

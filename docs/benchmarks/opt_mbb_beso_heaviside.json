@@ -36,9 +36,9 @@
   "name": "opt_mbb_beso_heaviside",
   "group": "OPT",
   "description": "MBB beam: crisp 0/1 designs by two routes - SIMP with Heaviside projection (beta continuation 1 -> 32, OC update) and soft-kill BESO (bi-directional evolutionary optimization) - against plain SIMP-OC. Checks convergence, the volume constraint, agreement of the two crisp designs and projected sensitivities vs finite differences.",
-  "runtime_s": 6.055,
+  "runtime_s": 6.091,
   "provenance": {
-    "osop_version": "0.4.0",
+    "osop_version": "0.5.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -47,11 +47,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T10:27:23",
+    "timestamp": "2026-12-06T11:57:36",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "550d733"
+    "git_commit": "5135902"
   }
 }

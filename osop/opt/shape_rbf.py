@@ -6,6 +6,16 @@ boundary, interpolated by a clamped cubic spline in the polar angle).  The resul
 boundary displacement is propagated into the volume mesh with a thin-plate-spline RBF
 interpolant (+ linear polynomial).  Mesh topology never changes, so objective and
 constraints are smooth in the design variables.
+
+Gradients of the p-norm stress objective J(u(d), X(d)) are computed by the semi-analytic
+adjoint method (default, ``gradient="adjoint"``):
+
+    K lambda = dJ/du,     dJ/dd_i = dJ/dd_i|_u - lambda^T (dK/dd_i u - dF/dd_i)
+
+where the explicit derivatives at fixed u are central differences of element-level
+quantities on the morphed meshes X(d +- h e_i). This needs one extra linear solve instead of
+one solve per design variable (``gradient="fd"``); the agreement with central finite
+differences is reported as ``gradient_check``.
 """
 from __future__ import annotations
 
@@ -18,7 +28,8 @@ from scipy.optimize import minimize
 
 from ..fem.post import element_stress, von_mises
 from ..fem.solver import Assembler, assemble_loads, dirichlet_dofs, solve_system
-from ..model import LoadCase, Material, Mesh
+from ..fem.elements import element_B, element_dofs
+from ..model import Material, Mesh
 
 
 def _tps(r):
@@ -80,6 +91,7 @@ class HoleShapeProblem:
     theta_range: tuple = (0.0, np.pi / 2)
     p_norm: float = 16.0
     keep_area: bool = True
+    gradient: str = "adjoint"      # 'adjoint' (semi-analytic adjoint) or 'fd' (finite differences)
     history: list = field(default_factory=list)
 
 
@@ -120,23 +132,72 @@ def solve_hole_shape(prob: HoleShapeProblem, maxiter: int = 60, delta_max: float
         m = geometry(d)
         area = m.measures()
         if np.any(area <= 1e-12 * A0):
-            out = (1e3, area.sum(), np.inf, m)
+            out = (1e3, area.sum(), np.inf, m, None)
         else:
             lc = prob.loadcase_fn(m)
             asm = Assembler(m, prob.material)
-            u = solve_system(asm.K(), assemble_loads(m, lc, prob.material.thickness),
-                             *dirichlet_dofs(m, lc.bcs))
+            K = asm.K()
+            u = solve_system(K, assemble_loads(m, lc, prob.material.thickness), *dirichlet_dofs(m, lc.bcs))
             vm = von_mises(element_stress(m, prob.material, u))[near_hole]
             pn = float((vm**prob.p_norm).mean() ** (1 / prob.p_norm))
-            out = (pn, float(area.sum()), float(vm.max()), m)
+            out = (pn, float(area.sum()), float(vm.max()), m, (K, u, lc))
         cache[key] = out
         return out
 
     d0 = np.zeros(prob.n_ctrl)
-    f0, _, vmax0, _ = evaluate(d0)
+    f0, _, vmax0, *_ = evaluate(d0)
     h = 1e-5
 
+    def pnorm_at(m, u):
+        vm = von_mises(element_stress(m, prob.material, u))[near_hole]
+        return float((vm**prob.p_norm).mean() ** (1 / prob.p_norm)), vm
+
+    def residual(m, u):
+        lc = prob.loadcase_fn(m)
+        return Assembler(m, prob.material).K() @ u - assemble_loads(m, lc, prob.material.thickness)
+
+    def adjoint_grad(d):
+        """Semi-analytic adjoint gradient of the p-norm stress: one adjoint solve, and
+        central differences of the element-level terms (no extra FE solves)."""
+        J, _, _, m, (K, u, lc) = evaluate(d)
+        P = prob.p_norm
+        vm = von_mises(element_stress(m, prob.material, u))[near_hole]
+        # dJ/du through the centre stresses s = D B_c u_e of the elements near the hole
+        B, _ = element_B(m, points="centroid")
+        S = np.einsum("st,etj->esj", prob.material.D(m.dim), B[near_hole].mean(axis=1))
+        ue = u[element_dofs(m)[near_hole]]
+        s0 = np.einsum("esj,ej->es", S, ue)
+        Vm = np.array([[1.0, -0.5, 0.0], [-0.5, 1.0, 0.0], [0.0, 0.0, 3.0]])
+        dJ_dvm = J ** (1 - P) * vm ** (P - 1) / len(vm)
+        ge = np.einsum("e,es,st,etj->ej", dJ_dvm / np.maximum(vm, 1e-300), s0, Vm, S)
+        rhs = np.zeros(len(u))
+        np.add.at(rhs, element_dofs(m)[near_hole], ge)
+        fixed, _ = dirichlet_dofs(m, lc.bcs)
+        lam = solve_system(K, rhs, fixed, np.zeros(len(fixed)))
+        g = np.zeros_like(d)
+        for i in range(len(d)):
+            dp, dm = d.copy(), d.copy()
+            dp[i] += h
+            dm[i] -= h
+            mp, mm = geometry(dp), geometry(dm)
+            dJ_part = (pnorm_at(mp, u)[0] - pnorm_at(mm, u)[0]) / (2 * h)
+            dR = (residual(mp, u) - residual(mm, u)) / (2 * h)
+            dR[fixed] = 0.0
+            g[i] = dJ_part - lam @ dR
+        return g
+
+    def area_grad(d):
+        g = np.zeros_like(d)
+        for i in range(len(d)):
+            dp, dm = d.copy(), d.copy()
+            dp[i] += h
+            dm[i] -= h
+            g[i] = (geometry(dp).measures().sum() - geometry(dm).measures().sum()) / (2 * h)
+        return g
+
     def grad(fun_idx, d):
+        if prob.gradient == "adjoint":
+            return adjoint_grad(d) if fun_idx == 0 else area_grad(d)
         base = evaluate(d)[fun_idx]
         g = np.zeros_like(d)
         for i in range(len(d)):
@@ -145,21 +206,30 @@ def solve_hole_shape(prob: HoleShapeProblem, maxiter: int = 60, delta_max: float
             g[i] = (evaluate(dp)[fun_idx] - base) / h
         return g
 
+    def gradient_check(d, step=1e-4):
+        """Relative difference between the gradient used and central finite differences."""
+        ga = grad(0, d)
+        gf = np.array([(evaluate(d + step * e)[0] - evaluate(d - step * e)[0]) / (2 * step)
+                       for e in np.eye(len(d))])
+        return float(np.linalg.norm(ga - gf) / max(np.linalg.norm(gf), 1e-300))
+
+    grad_err = gradient_check(d0) if prob.gradient == "adjoint" else None
     cons = []
     if prob.keep_area:
         cons.append({"type": "eq", "fun": lambda d: (evaluate(d)[1] - A0) / A0,
                      "jac": lambda d: grad(1, d) / A0})
 
     def cb(d):
-        f, a, vmax, _ = evaluate(d)
+        f, a, vmax, *_ = evaluate(d)
         prob.history.append({"iter": len(prob.history) + 1, "objective": f, "max_vm": vmax,
                              "area_change": (a - A0) / A0, "design": d.tolist()})
 
     res = minimize(lambda d: evaluate(d)[0] / f0, d0, jac=lambda d: grad(0, d) / f0,
                    method="SLSQP", bounds=[(-delta_max, delta_max)] * prob.n_ctrl,
                    constraints=cons, callback=cb, options={"maxiter": maxiter, "ftol": 1e-8})
-    f, a, vmax, m = evaluate(res.x)
+    f, a, vmax, m, _ = evaluate(res.x)
     return {"design": res.x, "theta_ctrl": th_ctrl, "objective0": f0, "objective": f,
             "max_vm0": vmax0, "max_vm": vmax, "area_change": (a - A0) / A0, "mesh0": m0, "mesh": m,
             "success": bool(res.success), "message": res.message, "n_iter": int(res.nit),
-            "history": prob.history, "runtime_s": time.perf_counter() - t0}
+            "history": prob.history, "gradient": prob.gradient, "gradient_check": grad_err,
+            "runtime_s": time.perf_counter() - t0}

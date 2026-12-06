@@ -2,6 +2,29 @@
 
 All notable changes to OSOP are listed here. Author: D. Nguyen Kien.
 
+## 0.5.0 – 2026-12-06
+
+### Added
+- **Multiple load cases** for topology optimization (`load_cases` in project files, `TopologyProblem(loadcase=[...], weights=[...])`): weighted sum of compliances, for SIMP (with projection and adaptive refinement) and BESO; each case may have its own supports.
+- **Stress-based topology optimization** (`osop.opt.stress`, `objective: "stress"`): BESO with a weighted compliance / p-norm von Mises objective, qp-relaxed element stresses and adjoint sensitivities.
+- **Modal analysis** (`osop.fem.modal`, `analysis: {"type": "modal"}`): consistent mass matrices, shift-invert Lanczos eigensolver, mass-normalized modes, VTU mode shapes.
+- **Frequency topology optimization** (`osop.opt.frequency`, `objective: "frequency"`):
+  - maximizes the fundamental eigenfrequency with SIMP;
+  - uses the Du–Olhoff mass interpolation and handles repeated eigenvalues;
+  - damped OC update, with a safeguard that rejects steps that cut a load path;
+  - optional Heaviside projection and non-structural point masses.
+- **Plane frames** (`osop.fem.frame`, geometry `frame`): Euler–Bernoulli beam-columns with rectangular or circular sections, end forces and extreme-fibre stresses.
+- **Frame sizing** (`osop.opt.frame_sizing`, `type: "frame_sizing"`): minimum weight under stress and drift limits, SLSQP with analytic direct-differentiation sensitivities.
+- **Adjoint shape sensitivities** for RBF shape optimization (`gradient: "adjoint"`, the new default): one solve per iteration, checked against finite differences (`gradient_check`).
+- New geometry `l_bracket` (optional load pad).
+- New benchmarks: `fem_modal_cantilever`, `fem_frame_beams`, `opt_frame_sizing`, `opt_stress_lbracket`, `opt_frequency_beam`, `opt_multiload_symmetry`; `opt_rbf_hole_shape` also checks the adjoint gradient.
+- New examples: `bracket_multiload.json`, `lbracket_stress.json`, `beam_frequency.json`, `beam_modal.json`, `portal_frame_sizing.json`.
+- Validation of the new project options; MCP capabilities updated; new documentation sections.
+
+### Changed
+- `beso_evolve` is the generic BESO loop, shared by the compliance and stress objectives.
+- Eigen-solutions use a fixed start vector, so runs are reproducible.
+
 ## 0.4.0 – 2026-12-06
 
 ### Added

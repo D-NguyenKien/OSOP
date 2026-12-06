@@ -8,8 +8,8 @@
     },
     "tet10_bracket3d": {
       "n_dofs": 13773,
-      "rel_max_diff": 2.2143981375669393e-07,
-      "max_disp_osop": 0.22572616138591967,
+      "rel_max_diff": 2.214399453253012e-07,
+      "max_disp_osop": 0.22572616138587104,
       "max_disp_ccx": 0.2257262
     },
     "tri3_bracket2d": {
@@ -23,9 +23,9 @@
   "name": "fem_crosscheck_calculix",
   "group": "FEM",
   "description": "Same mesh, loads and constraints solved by OSOP and by CalculiX (ccx): 3D tet4 and tet10 (C3D10) bracket and 2D plate. Reports max nodal displacement difference.",
-  "runtime_s": 2.716,
+  "runtime_s": 3.395,
   "provenance": {
-    "osop_version": "0.4.0",
+    "osop_version": "0.5.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -34,11 +34,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T10:27:11",
+    "timestamp": "2026-12-06T11:54:52",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "550d733"
+    "git_commit": "5135902"
   }
 }

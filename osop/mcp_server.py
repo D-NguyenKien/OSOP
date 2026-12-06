@@ -134,26 +134,48 @@ def list_capabilities() -> dict:
             "cad_file": {"params": {"path": "STEP/IGES/BREP file inside the workspace",
                                     "groups": "{name: {bbox: [xmin,ymin,zmin,xmax,ymax,zmax]}}"},
                          "boundaries": "defined by 'groups'", "regions": ["domain"]},
+            "l_bracket": {"params": {"L": "outer size", "a": "arm width", "pad": "optional load-pad size at the "
+                                     "free arm tip (default 0)"},
+                          "boundaries": ["top", "right", "left", "bottom", "inner_h", "inner_v",
+                                         "load (pad > 0)"],
+                          "regions": ["domain", "pad, design (pad > 0)"]},
             "truss": {"params": {"nodes": "[[x,y],...]", "bars": "[[i,j],...]", "node_sets": "{name: [i,...]}"}},
+            "frame": {"params": {"nodes": "[[x,y],...]", "members": "[[i,j],...]", "node_sets": "{name: [i,...]}",
+                                 "section": "{kind: rectangle (with width b, size = height) | circle "
+                                            "(size = diameter)}",
+                                 "sizes": "member section sizes (one value or one per member)"},
+                      "notes": "plane Euler-Bernoulli frame, 3 DOF per node (ux, uy, rz); boundary "
+                               "condition components 0, 1, 2; load vectors [Fx, Fy] or [Fx, Fy, Mz]"},
         },
         "any_geometry_option": "'groups' with bounding boxes adds named boundary groups",
         "element_types": ["tri3", "quad4 (mesh.quad=true)", "tet4 (3D)", "tri6 / tet10 (mesh.order=2, quadratic)",
-                          "bar2 (truss)"],
+                          "bar2 (truss)", "beam2 (plane frame)"],
         "mesh_options": {"h": "element size", "quad": "2D quadrilaterals", "order": "1 linear, 2 quadratic",
                          "refine": "[{near, size, dist}] local refinement",
                          "adaptive": "{target_rel_error, max_cycles, h_min, h_max}: error-driven adaptive "
                                      "analysis, 2D and 3D, linear elements"},
         "load_types": {"force": "total force vector distributed over a node set",
                        "traction": "surface traction (force per area) on a boundary"},
+        "load_cases": "instead of 'loads' (topology optimization only): [{name, weight, loads, "
+                      "boundary_conditions (optional)}]; the objective is the weighted sum of compliances",
+        "analysis": {"static": "default", "modal": "natural frequencies and mode shapes; analysis "
+                                                  "{type: modal, n_modes}; needs material.rho"},
         "optimization": {
             "topology": "method 'simp' (default): SIMP + density filter + OC; keys volfrac, penal, rmin, "
                         "max_iter, passive_solid, passive_void; projection true (Heaviside, with beta, "
                         "beta_max, beta_interval, eta) for crisp 0/1 designs; add 'adaptive' {cycles, "
                         "iters_per_cycle, final_iters, h_min, h_max} for adaptive mesh refinement "
                         "(2D triangles and 3D tetrahedra). method 'beso': bi-directional evolutionary "
-                        "optimization (0/1 design); keys volfrac, er, ar_max, rmin, penal, tau, max_iter",
-            "shape_rbf": "RBF morphing of a hole boundary at constant area; keys hole, n_ctrl, max_iter",
+                        "optimization (0/1 design); keys volfrac, er, ar_max, rmin, penal, tau, max_iter. "
+                        "'objective': 'compliance' (default); 'stress' (BESO, weighted compliance and "
+                        "p-norm von Mises with adjoint sensitivities; keys stress_weight, pnorm, q); "
+                        "'frequency' (SIMP, maximize the fundamental eigenfrequency; needs material.rho; "
+                        "keys n_modes, move, eta_oc, point_masses [{set or at, mass}])",
+            "shape_rbf": "RBF morphing of a hole boundary at constant area; keys hole, n_ctrl, max_iter, "
+                         "gradient ('adjoint' default, or 'fd')",
             "sizing": "minimum-weight truss sizing; keys stress_limit, disp_limit, A_min, A_max",
+            "frame_sizing": "minimum-weight plane-frame sizing (geometry 'frame'); keys stress_limit, "
+                            "disp_limit, s_min, s_max",
         },
         "limits": {"max_dofs": MAX_DOFS, "workspace": workspace()},
     }

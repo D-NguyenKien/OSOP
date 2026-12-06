@@ -48,7 +48,6 @@ def locate_points(mesh: Mesh, pts: np.ndarray, k: int = 12):
     lin = mesh.linear()
     if lin.etype not in ("tri3", "tet4"):
         raise ValueError("point location needs a triangle or tetrahedron mesh")
-    d = mesh.dim
     X = mesh.nodes[lin.elements]                                   # (ne, d+1, d)
     T = np.transpose(X[:, 1:] - X[:, [0]], (0, 2, 1))              # columns X_i - X_0
     Tinv = np.linalg.inv(T)
@@ -151,10 +150,11 @@ class AdaptiveTopologyOptions:
 
 
 def adaptive_topology(spec: dict, h0: float, material: Material, loadcase_fn, passive_fn,
-                      opts: AdaptiveTopologyOptions, verbose: bool = False) -> dict:
+                      opts: AdaptiveTopologyOptions, verbose: bool = False, weights=None) -> dict:
     """Adaptive Structural Optimisation loop.
 
-    loadcase_fn(mesh) -> LoadCase ; passive_fn(mesh) -> (solid_idx, void_idx)
+    loadcase_fn(mesh) -> LoadCase or list of LoadCase (weights: one per load case; the error
+    estimator uses the first load case) ; passive_fn(mesh) -> (solid_idx, void_idx)
     Returns dict with final TopologyResult, per-cycle records and timings.
     """
     t_start = time.perf_counter()
@@ -165,7 +165,7 @@ def adaptive_topology(spec: dict, h0: float, material: Material, loadcase_fn, pa
     for cyc in range(opts.cycles + 1):
         last = cyc == opts.cycles
         solid, void = passive_fn(mesh)
-        prob = TopologyProblem(mesh, material, loadcase_fn(mesh), solid, void)
+        prob = TopologyProblem(mesh, material, loadcase_fn(mesh), solid, void, weights)
         o = SIMPOptions(**{**so.__dict__, "max_iter": opts.final_iters if last else opts.iters_per_cycle})
         res = run_simp(prob, o, x0=x0)
         scale = so.Emin + res.xphys**so.penal * (1 - so.Emin)

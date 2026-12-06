@@ -72,6 +72,43 @@ def rectangle(spec):
     }
 
 
+@builder("l_bracket")
+def l_bracket(spec):
+    """L-shaped domain: an L x L square without its upper-right (L - a) x (L - a) corner.
+
+    The classic benchmark of stress-based topology optimization (re-entrant corner at (a, a)).
+    Boundaries: 'top' (y = L, 0 <= x <= a), 'right' (x = L, 0 <= y <= a), 'left', 'bottom',
+    and the two inner edges 'inner_h' (y = a) and 'inner_v' (x = a). With ``pad`` > 0, a
+    pad x pad square at the upper end of the right edge becomes the region 'pad' (e.g. a
+    passive solid load introduction) and its right edge the boundary 'load'; the rest of
+    the domain is the region 'design'.
+    """
+    L, a, pad = spec["L"], spec["a"], spec.get("pad", 0.0)
+    occ = gmsh.model.occ
+    sq = occ.addRectangle(0, 0, 0, L, L)
+    cut = occ.addRectangle(a, a, 0, L - a, L - a)
+    out, _ = occ.cut([(2, sq)], [(2, cut)])
+    regions = {}
+    if pad > 0:
+        pr = occ.addRectangle(L - pad, a - pad, 0, pad, pad)
+        occ.fragment(out, [(2, pr)])
+        occ.synchronize()
+        pad_s = _bbox_entities(2, L - pad, a - pad, 0, L, a, 0)
+        regions = {"pad": pad_s, "design": [t for _, t in gmsh.model.getEntities(2) if t not in pad_s]}
+    occ.synchronize()
+    b = {
+        "top": _bbox_entities(1, 0, L, 0, a, L, 0),
+        "right": _bbox_entities(1, L, 0, 0, L, a, 0),
+        "left": _bbox_entities(1, 0, 0, 0, 0, L, 0),
+        "bottom": _bbox_entities(1, 0, 0, 0, L, 0, 0),
+        "inner_h": _bbox_entities(1, a, a, 0, L, a, 0),
+        "inner_v": _bbox_entities(1, a, a, 0, a, L, 0),
+    }
+    if pad > 0:
+        b["load"] = _bbox_entities(1, L, a - pad, 0, L, a, 0)
+    return {"boundaries": b, "regions": {"domain": [t for _, t in gmsh.model.getEntities(2)], **regions}}
+
+
 @builder("plate_with_hole")
 def plate_with_hole(spec):
     """Plate with a central circular hole; quarter model (symmetry) by default."""

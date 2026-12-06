@@ -1,12 +1,15 @@
 # Optimization
 
-OSOP has three structural optimization methods. They share the same FEM core and project-file format.
+OSOP has four structural optimization methods. They share the same FEM core and project-file format.
 
 | Method | Design variables | Objective / constraints | Algorithm |
 |---|---|---|---|
-| **Topology** (`topology`) | element densities | minimum compliance / volume fraction | SIMP + density filter (+ Heaviside projection) with Optimality Criteria, or BESO (soft-kill) |
-| **Shape** (`shape_rbf`) | radial offsets of control points on a boundary | minimum p-norm of von Mises stress / constant area | RBF mesh morphing + SLSQP |
-| **Sizing** (`sizing`) | bar cross-section areas | minimum weight / stress and displacement limits | SLSQP with analytic sensitivities |
+| **Topology** (`topology`) | element densities | minimum (weighted) compliance / volume fraction | SIMP + density filter (+ Heaviside projection) with Optimality Criteria, or BESO (soft-kill) |
+| **Topology, stress** (`objective: stress`) | element densities | weighted compliance + p-norm von Mises / volume fraction | BESO with adjoint stress sensitivities |
+| **Topology, frequency** (`objective: frequency`) | element densities | maximum fundamental eigenfrequency / volume fraction | SIMP + damped OC, repeated-eigenvalue aware |
+| **Shape** (`shape_rbf`) | radial offsets of control points on a boundary | minimum p-norm of von Mises stress / constant area | RBF mesh morphing + SLSQP with adjoint gradients |
+| **Truss sizing** (`sizing`) | bar cross-section areas | minimum weight / stress and displacement limits | SLSQP with analytic sensitivities |
+| **Frame sizing** (`frame_sizing`) | member section sizes | minimum weight / stress and displacement limits | SLSQP with analytic sensitivities |
 
 ## Topology optimization (SIMP)
 
@@ -66,6 +69,75 @@ On the MBB beam BESO reaches a compliance within 0.2% of SIMP with Heaviside pro
     - With projection, allow enough iterations: about `beta_interval` × log2(`beta_max`/`beta`) plus a final phase.
     - With BESO, a smaller `er` (0.01) gives smoother evolution at the cost of more iterations.
 
+## Multiple load cases
+
+A part that must carry several loads, not at the same time, is optimized for the weighted sum of the compliances, \(c = \sum_k w_k\, F_k^\mathsf{T} u_k\). Replace `loads` by `load_cases`; each case may also have its own `boundary_conditions` (the default is the top-level ones):
+
+```json
+"load_cases": [
+  {"name": "vertical",   "weight": 1.0, "loads": [{"type": "force", "set": "load", "vector": [0, -1000]}]},
+  {"name": "horizontal", "weight": 1.0, "loads": [{"type": "force", "set": "load", "vector": [1000, 0]}]}
+]
+```
+
+Load cases work with SIMP (with or without projection and adaptive refinement) and BESO. One factorization per case is needed per iteration. The `opt_multiload_symmetry` benchmark checks that two mirrored tip loads give an exactly symmetric design, and the summed sensitivities against finite differences. A single combined load would instead give a design for the resultant only, which is usually weak for each case on its own.
+
+![Two mirrored load cases: symmetric design](../benchmarks/multiload.png)
+
+## Stress-based topology optimization
+
+`"objective": "stress"` (BESO only) reduces the peak von Mises stress, for example at the re-entrant corner of an L-bracket, which a minimum-compliance design leaves sharp.
+
+- **Stress measure:** centroid von Mises stress of each element with the qp-relaxation \(\sigma_e = x_e^{q}\sqrt{s_e^\mathsf{T} V s_e}\) (`q` = 0.5), where \(s_e\) is the solid-material stress. Void elements then carry no fictitious stress.
+- **Aggregation:** the p-norm \(P = (\sum_e \sigma_e^{p})^{1/p}\) over the solid elements (`pnorm` = 8), a smooth stand-in for the maximum.
+- **Objective:** \(J = (1-w)\,c/c_0 + w\,P/P_0\), with `stress_weight` \(w\) (default 0.5) and \(c_0, P_0\) of the first iteration.
+- **Sensitivities:** the adjoint method, one extra solve per iteration, \(K\lambda = \partial P/\partial u\); verified against finite differences (< 1e-4).
+- **Update:** the same BESO evolution as for compliance (filter, history averaging, `er`, `ar_max`, `tau`).
+- **Safeguards:**
+  - negative stress terms (elements whose removal would lower the p-norm) are set to zero, so the stress term only ranks elements up;
+  - a step that increases the compliance by more than `jump_tol` (1.5×) has weakened a load path. It is rejected: the design returns to the previous one, the evolutionary ratio is halved and so is the stress weight (`rejected`, `stress_weight` in the history).
+
+Why weighted? Stress is a local quantity: the p-norm alone gives almost no information about elements far from the hot spot, and a pure stress objective can remove load paths that are not highly stressed yet (`stress_weight` = 1 is allowed but not recommended). The compliance term keeps the structure connected and stiff, the stress term rounds the critical corner.
+
+```json
+"optimization": {"type": "topology", "objective": "stress", "volfrac": 0.4, "rmin": 4.0,
+                 "stress_weight": 0.5, "pnorm": 8, "passive_solid": ["pad"]}
+```
+
+!!! note
+    Apply the load on a small solid pad (`l_bracket` with `pad`, plus `passive_solid: ["pad"]`), not on a few nodes: a point load gives a singular stress that would dominate the p-norm.
+
+On the L-bracket (6400 elements) the stress design has a 25.9% lower peak von Mises stress than the minimum-compliance BESO design, for only 3.6% more compliance (`opt_stress_lbracket`).
+
+!!! tip "Settings"
+    Use a filter radius of about **2 elements** and `stress_weight` 0.3–0.7. A larger filter blurs the corner region: with 3–4 elements the peak reduction dropped to a few percent in a parameter study. The method is heuristic, so compare with the minimum-compliance design (`stress_weight: 0`).
+
+![L-bracket: minimum compliance and stress-based designs](../benchmarks/stress_lbracket.png)
+
+## Frequency topology optimization
+
+`"objective": "frequency"` (SIMP only; `material.rho` is required) maximizes the fundamental eigenfrequency \(\omega_1\) of \(K\phi = \omega^2 M\phi\) for a given volume. It uses the boundary conditions only; loads are not needed.
+
+- **Interpolation:** stiffness \(E_{\min} + x^p(E_0-E_{\min})\) and the mass interpolation of Du and Olhoff (2007), \(\rho(x) = x\) for \(x > 0.1\) and \(6\cdot10^5x^6 - 5\cdot10^6x^7\) below. This avoids artificial low-frequency modes in void regions, where the mass would otherwise dominate the stiffness.
+- **Sensitivity:** \(\partial\lambda/\partial x_e = \phi^\mathsf{T}(\partial K_e - \lambda\,\partial M_e)\phi\) for mass-normalized modes, averaged over modes whose eigenvalues are within `mode_tol` (2%) of the first one, so repeated eigenvalues do not make the update oscillate.
+- **Update:** damped Optimality Criteria \(x \leftarrow x\,(B/\Lambda)^{\eta}\) (`eta_oc` = 0.3, `move` = 0.05), bisection on the volume, and history averaging of the sensitivities. Heaviside projection (`projection`) is available.
+- **Safeguard:** OC is not a descent method, and with a sharp projection one step can cut a thin load path and make \(\omega_1\) collapse. A step that lowers \(\omega_1\) by more than `drop_tol` (20%) below the best design of the current projection phase is rejected: the optimizer returns to that design and halves the move limit (`rejected` and `move` in the history). The returned design is never a collapsed one.
+- **Alternative objective:** `aggregate` > 0 maximizes the smooth p-mean \((\sum_k \lambda_k^{-n})^{-1/n}\) of the computed eigenvalues, which varies smoothly when modes switch.
+- **Non-structural masses:** `point_masses: [{"set": "...", "mass": m}]` or `{"at": [x, y], "mass": m}` (nearest node), for example a motor carried by the structure.
+
+```json
+"material": {"E": 1.0e7, "nu": 0.3, "rho": 1.0},
+"optimization": {"type": "topology", "objective": "frequency", "volfrac": 0.5, "rmin": 0.3,
+                 "projection": true, "max_iter": 300}
+```
+
+For the clamped–clamped beam (80 × 10 elements) the fundamental frequency rises to 2.47× (ω1 = 145.6 → 359.2) that of the uniform beam of the same mass (`opt_frequency_beam`).
+
+![Clamped-clamped beam, maximum fundamental frequency](../benchmarks/frequency_beam.png)
+
+!!! warning "Limitations"
+    Frequency optimization with OC is a heuristic: \(\omega_1\) is not monotone over the iterations, and the result depends on the filter radius and the projection schedule. Use `rmin` of 3 elements or more and check `history` (`frequency`, `multiplicity`, `rejected`). On coarse meshes, thin members of quad4 elements are too stiff in bending, which overestimates \(\omega_1\). Adaptive refinement, load cases and 3D runs are not tested for this objective.
+
 ## Shape optimization (RBF morphing)
 
 The moving boundary (the node set `hole`) is described in polar form, \(r(\theta) = r_0(\theta) + \delta(\theta)\). \(\delta\) interpolates `n_ctrl` control values with a smooth spline.
@@ -74,7 +146,15 @@ The boundary displacement is extended to all nodes with a thin-plate-spline RBF:
 - `fixed_sets` stay in place;
 - `slide_x0` and `slide_y0` nodes slide along the symmetry axes, using mirrored RBF centres.
 
-The objective is the p-norm (`p_norm`) of the von Mises stress around the boundary, a smooth stand-in for the maximum. An equality constraint keeps the enclosed area constant, and SLSQP solves the problem with finite-difference gradients.
+The objective is the p-norm (`p_norm`) of the von Mises stress around the boundary, a smooth stand-in for the maximum. An equality constraint keeps the enclosed area constant, and SLSQP solves the problem.
+
+**Adjoint gradients** (`"gradient": "adjoint"`, default). The p-norm depends on the control values \(d\) through the node positions \(X(d)\) and the displacements \(u\). With the adjoint \(K\lambda = \partial P/\partial u\),
+
+$$
+\frac{dP}{dd} = \frac{\partial P}{\partial X}\frac{dX}{dd} - \lambda^\mathsf{T}\frac{\partial (K u)}{\partial X}\frac{dX}{dd}
+$$
+
+The mesh-motion derivatives \(dX/dd\) are exact (the RBF map is linear in \(d\)); the element-level terms are computed semi-analytically, by central differences of the element residual and stress at fixed \(u\). One factorization serves all control points, instead of one FE solve per control point with `"gradient": "fd"`. The result stores `gradient_check`, the relative difference against finite differences at the start point (< 1e-4 in the `opt_rbf_hole_shape` benchmark).
 
 `osop.opt.shape_rbf.RBFMorpher(centers, displacements)` can be used on its own to morph any mesh.
 
@@ -87,6 +167,29 @@ The bar areas \(A_i\) minimize the weight \(W = \rho \sum A_i L_i\), subject to:
 
 Stress and displacement sensitivities are computed analytically (direct differentiation). For the 10-bar truss the optimum is within 0.1% of the published 5060.8 lb.
 
+## Frame sizing
+
+`frame_sizing` sizes the members of a plane frame (`geometry.type: frame`, Euler–Bernoulli beam-columns, see [analysis](analysis.md#plane-frames)). The design variable of each member is its section size \(s_i\): the height of a rectangle of fixed width `b`, or the diameter of a circle. The problem is
+
+- minimize the weight \(W = \rho\sum A(s_i) L_i\);
+- subject to \(|N/A \pm M c/I| \le \sigma_{\text{allow}}\) at both member ends;
+- and \(|u_j| \le u_{\text{allow}}\) for translational DOFs (optional `disp_limit`);
+- with `s_min` ≤ \(s_i\) ≤ `s_max`.
+
+Stress and displacement sensitivities are computed by direct differentiation, \(K\,\partial u/\partial s_i = -\partial K/\partial s_i\, u\), and SLSQP solves the problem.
+
+```json
+"geometry": {"type": "frame", "nodes": [[0, 0], [0, 3000], [2000, 3000], [4000, 3000], [4000, 0]],
+             "members": [[0, 1], [1, 2], [2, 3], [3, 4]],
+             "node_sets": {"base_left": [0], "base_right": [4], "mid_span": [2], "eave": [1]},
+             "section": {"kind": "circle"}, "sizes": 150},
+"optimization": {"type": "frame_sizing", "stress_limit": 160, "disp_limit": 15, "s_min": 20, "s_max": 400}
+```
+
+For a stepped cantilever the optimizer reproduces the closed-form fully stressed design \(h_i = \sqrt{6M_i/(b\,\sigma_{\text{allow}})}\) to 1e-6 (`opt_frame_sizing`).
+
+![Portal frame sizing](../benchmarks/frame_sizing.png)
+
 ## Python entry points
 
 ```python
@@ -94,6 +197,11 @@ from osop.opt.topology import TopologyProblem, SIMPOptions, run_simp, heaviside
 from osop.opt.beso import BESOOptions, run_beso
 from osop.opt.shape_rbf import HoleShapeProblem, solve_hole_shape, RBFMorpher
 from osop.opt.sizing import TrussSizingProblem, solve_sizing
+from osop.opt.stress import StressOptions, run_stress_beso
+from osop.opt.frequency import FrequencyOptions, run_frequency
+from osop.opt.frame_sizing import FrameSizingProblem, solve_frame_sizing
 ```
+
+Several load cases: pass a list of `LoadCase` (and optional `weights`) to `TopologyProblem`.
 
 See the [tutorials](../tutorials/02-topology-optimization.md) for complete examples, and the [API reference](../reference/optimization.md) for every parameter.

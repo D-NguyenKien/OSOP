@@ -186,7 +186,8 @@ def biaxial_hole_loadcase(sx=1.0, sy=2.0):
 @benchmark("opt_rbf_hole_shape", group="OPT", description=(
     "RBF shape optimisation of a hole under biaxial stress (sx:sy = 1:2) at constant hole area. "
     "Theory (infinite plate): optimum is an ellipse with axis ratio sy/sx = 2 and uniform "
-    "hoop stress sx+sy = 3 (circle: peak 5)."))
+    "hoop stress sx+sy = 3 (circle: peak 5). Gradients by the semi-analytic adjoint method, checked "
+    "against central finite differences."))
 def rbf_hole(level: str = "full", outdir=None):
     h, hs = (0.8, 0.03) if level == "full" else (1.0, 0.05)
     m = M.generate({"type": "plate_with_hole", "W": 10, "H": 10, "R": 1}, h=h,
@@ -216,10 +217,12 @@ def rbf_hole(level: str = "full", outdir=None):
     m_ = {"max_vm_initial": r["max_vm0"], "max_vm_optimised": r["max_vm"], "theory_optimum": 3.0,
           "axis_ratio": float(ratio), "axis_ratio_theory": 2.0, "semi_axes": [float(ax_x), float(ax_y)],
           "area_change": r["area_change"], "iterations": r["n_iter"], "design": r["design"],
-          "n_dofs": int(m.n_dofs)}
-    ok = abs(ratio - 2) / 2 < 0.15 and r["max_vm"] < 0.75 * r["max_vm0"] and abs(r["area_change"]) < 1e-6
+          "n_dofs": int(m.n_dofs), "adjoint_gradient_error": r["gradient_check"]}
+    ok = abs(ratio - 2) / 2 < 0.15 and r["max_vm"] < 0.75 * r["max_vm0"] and abs(r["area_change"]) < 1e-6 \
+        and r["gradient_check"] < 1e-4
     return {"metrics": m_, "figures": [path] if path else [],
-            "criterion": "axis ratio within 15% of 2; peak stress reduced > 25%; hole area preserved",
+            "criterion": "axis ratio within 15% of 2; peak stress reduced > 25%; hole area preserved; "
+                         "adjoint gradient within 1e-4 of finite differences",
             "passed": bool(ok)}
 
 

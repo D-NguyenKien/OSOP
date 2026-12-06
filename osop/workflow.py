@@ -44,8 +44,39 @@ def build_material(project: dict) -> Material:
 
 
 def build_loadcase_fn(project: dict):
-    bcs_spec = project.get("boundary_conditions", [])
-    loads_spec = project.get("loads", [])
+    """Function mesh -> LoadCase for the project's ``boundary_conditions`` and ``loads``.
+
+    With ``load_cases`` (topology optimization), the function returns a list of LoadCase, one
+    per entry {"name", "weight", "loads", "boundary_conditions" (optional, default: the
+    project's)}; their weights are given by :func:`load_case_weights`.
+    """
+    if project.get("load_cases"):
+        fns = [_single_loadcase_fn(lc.get("boundary_conditions", project.get("boundary_conditions", [])),
+                                   lc.get("loads", [])) for lc in project["load_cases"]]
+        return lambda mesh: [f(mesh) for f in fns]
+    return _single_loadcase_fn(project.get("boundary_conditions", []), project.get("loads", []))
+
+
+def load_case_weights(project: dict):
+    if project.get("load_cases"):
+        return [float(lc.get("weight", 1.0)) for lc in project["load_cases"]]
+    return None
+
+
+def _all_loads(project: dict) -> list:
+    if project.get("load_cases"):
+        return [ld for lc in project["load_cases"] for ld in lc.get("loads", [])]
+    return project.get("loads", [])
+
+
+def _all_bcs(project: dict) -> list:
+    out = list(project.get("boundary_conditions", []))
+    for lc in project.get("load_cases", []) or []:
+        out += lc.get("boundary_conditions", [])
+    return out
+
+
+def _single_loadcase_fn(bcs_spec, loads_spec):
 
     def fn(mesh: Mesh) -> LoadCase:
         bcs, loads = [], []
@@ -74,12 +105,121 @@ def _passive_fn(opt: dict):
     return fn
 
 
-OPTIMIZATION_TYPES = ("topology", "shape_rbf", "sizing")
+def _point_masses(spec: list, mesh: Mesh) -> list:
+    """[{"set": name | "at": [x, y(, z)], "mass": m}, ...] -> [(node indices, mass), ...]."""
+    out = []
+    for pm in spec or []:
+        if "set" in pm:
+            nodes = mesh.node_sets[pm["set"]]
+        else:
+            d = np.linalg.norm(mesh.nodes - np.asarray(pm["at"], float)[None, :mesh.dim], axis=1)
+            nodes = np.array([int(np.argmin(d))])
+        out.append((nodes, float(pm["mass"])))
+    return out
+
+
+# ----------------------------------------------------------------------------- plane frames
+def build_frame(project: dict):
+    """Frame model, loads and supports of a project with geometry type 'frame'."""
+    from .fem.frame import Frame, Section
+    g, mat = project["geometry"], project["material"]
+    fr = Frame(np.array(g["nodes"], float), np.array(g["members"], int), float(mat["E"]), float(mat.get("rho", 0.0)),
+               Section(**g.get("section", {})), {k: np.array(v, int) for k, v in g.get("node_sets", {}).items()})
+    supports = [(fr.node_sets[b["set"]], tuple(b.get("components", (0, 1, 2)))) for b in project.get("boundary_conditions", [])]
+    loads = [(fr.node_sets[ld["set"]], tuple(ld["vector"])) for ld in project.get("loads", [])]
+    sizes = np.broadcast_to(np.asarray(g.get("sizes", g.get("size", 1.0)), float), (fr.n_members,)).copy()
+    return fr, loads, supports, sizes
+
+
+def _frame_summary(fr) -> dict:
+    return {"etype": "frame2 (beam-column)", "n_nodes": int(len(fr.nodes)), "n_elements": int(fr.n_members),
+            "n_dofs": int(fr.n_dofs), "node_sets": sorted(fr.node_sets)}
+
+
+def _validate_frame(project: dict, errors: list, warnings: list):
+    g = project["geometry"]
+    for key in ("nodes", "members"):
+        if key not in g:
+            errors.append(f"frame geometry needs '{key}'")
+    if errors:
+        return None
+    sets = g.get("node_sets", {})
+    for b in project.get("boundary_conditions", []):
+        if b.get("set") not in sets:
+            errors.append(f"boundary condition set '{b.get('set')}' not found; available: {sorted(sets)}")
+        if any(c not in (0, 1, 2) for c in b.get("components", (0, 1, 2))):
+            errors.append("frame support components must be among 0 (u), 1 (v), 2 (rotation)")
+    for ld in project.get("loads", []):
+        if ld.get("type", "force") != "force":
+            errors.append("frame loads must be of type 'force' (Fx, Fy[, Mz]) at a node set")
+        if ld.get("set") not in sets:
+            errors.append(f"load set '{ld.get('set')}' not found; available: {sorted(sets)}")
+        elif len(ld.get("vector", [])) not in (2, 3):
+            errors.append(f"load vector on '{ld['set']}' must have 2 or 3 components (Fx, Fy[, Mz])")
+    if "E" not in project.get("material", {}):
+        errors.append("frame material needs E")
+    opt = project.get("optimization")
+    if opt is not None and opt.get("type") != "frame_sizing":
+        errors.append("a frame geometry supports optimization type 'frame_sizing' only")
+    if opt is not None and "stress_limit" not in opt:
+        errors.append("frame_sizing needs stress_limit")
+    if errors:
+        return None
+    try:
+        fr, *_ = build_frame(project)
+    except (ValueError, TypeError, KeyError) as exc:
+        errors.append(f"invalid frame: {exc}")
+        return None
+    if opt is not None and fr.rho <= 0:
+        errors.append("frame_sizing needs a positive material density rho (weight objective)")
+    return _frame_summary(fr)
+
+
+def _run_frame(project: dict, outdir: str, step) -> dict:
+    from .fem.frame import frame_loads, frame_supports, solve_frame
+    fr, loads, supports, sizes = build_frame(project)
+    opt = project.get("optimization")
+    results = {}
+    if opt is None:
+        step("linear static frame analysis")
+        _, u = solve_frame(fr, sizes, frame_loads(fr, loads), frame_supports(fr, supports))
+        sig = fr.stresses(sizes, u)
+        results.update({"max_displacement": float(np.abs(np.delete(u, np.s_[2::3])).max()),
+                        "max_stress": float(np.abs(sig).max()), "weight": fr.weight(sizes) if fr.rho > 0 else None,
+                        "displacement": u.reshape(-1, 3).tolist(), "member_stress": np.abs(sig).max(axis=1).tolist()})
+    else:
+        from .opt.frame_sizing import FrameSizingProblem, solve_frame_sizing
+        step("frame sizing optimisation (SLSQP, analytic sensitivities)")
+        prob = FrameSizingProblem(fr, loads, supports, stress_limit=opt["stress_limit"],
+                                  disp_limit=opt.get("disp_limit"), s_min=opt.get("s_min", 1.0),
+                                  s_max=opt.get("s_max", 100.0))
+        r = solve_frame_sizing(prob, s0=sizes if "sizes" in project["geometry"] else None,
+                               maxiter=opt.get("max_iter", 200))
+        results.update({k: r[k] for k in ("weight", "sizes", "success", "n_iter", "max_stress_ratio",
+                                          "max_disp_ratio", "stress")})
+        sizes = r["sizes"]
+    viz.save(viz.plot_frame(fr, sizes, title="frame: member sizes"), os.path.join(outdir, "frame.png"))
+    return results
+
+
+OPTIMIZATION_TYPES = ("topology", "shape_rbf", "sizing", "frame_sizing")
 LOAD_TYPES = ("force", "traction")
 SIMP_KEYS = ("volfrac", "penal", "rmin", "move", "max_iter", "tol", "filter", "projection",
              "beta", "beta_max", "beta_interval", "eta", "ctol")
 BESO_KEYS = ("volfrac", "er", "ar_max", "rmin", "penal", "xmin", "tau", "max_iter")
+STRESS_KEYS = BESO_KEYS + ("pnorm", "q", "stress_weight", "jump_tol")
+FREQUENCY_KEYS = ("volfrac", "penal", "rmin", "move", "eta_oc", "max_iter", "tol", "ftol", "n_modes",
+                  "mode_tol", "projection", "beta", "beta_max", "beta_interval", "eta", "aggregate", "drop_tol")
 TOPOLOGY_METHODS = ("simp", "beso")
+TOPOLOGY_OBJECTIVES = ("compliance", "stress", "frequency")
+ANALYSIS_TYPES = ("static", "modal")
+
+
+def _topology_kind(opt: dict) -> tuple[str, str]:
+    """(objective, method) of a topology optimization; stress uses BESO, frequency SIMP."""
+    obj = opt.get("objective", "compliance")
+    default = {"stress": "beso"}.get(obj, "simp")
+    return obj, opt.get("method", default)
 
 
 def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
@@ -93,12 +233,27 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
     for key in ("geometry", "material"):
         if key not in project:
             errors.append(f"missing required section '{key}'")
-    if not project.get("boundary_conditions"):
+    if not _all_bcs(project):
         errors.append("no boundary_conditions: the structure would be unconstrained")
+    if project.get("geometry", {}).get("type") == "frame":
+        summary = _validate_frame(project, errors, warnings)
+        return {"valid": not errors, "errors": errors, "warnings": warnings, "mesh": summary}
     opt = project.get("optimization")
+    if "loads" in project and "load_cases" in project:
+        errors.append("give either 'loads' or 'load_cases', not both")
+    if project.get("load_cases") and (opt is None or opt.get("type") != "topology"):
+        errors.append("'load_cases' (several load cases) is supported for topology optimization only")
+    an = project.get("analysis", {}).get("type", "static")
+    if an not in ANALYSIS_TYPES:
+        errors.append(f"analysis.type must be one of {ANALYSIS_TYPES}")
+    elif an == "modal":
+        if opt is not None:
+            errors.append("analysis 'modal' cannot be combined with an optimization")
+        if float(project.get("material", {}).get("rho", 0.0)) <= 0:
+            errors.append("modal analysis needs a positive material density rho")
     if opt is not None and opt.get("type") not in OPTIMIZATION_TYPES:
         errors.append(f"optimization.type must be one of {OPTIMIZATION_TYPES}")
-    for ld in project.get("loads", []):
+    for ld in _all_loads(project):
         if ld.get("type") not in LOAD_TYPES:
             errors.append(f"load type must be one of {LOAD_TYPES}, got {ld.get('type')!r}")
     if "material" in project:
@@ -123,10 +278,32 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
     if "adaptive" in ms and opt is not None:
         errors.append("mesh.adaptive (adaptive analysis) cannot be combined with an optimization; "
                       "use optimization.adaptive for adaptive topology optimization")
+    if opt is not None and opt.get("type") == "frame_sizing":
+        errors.append("frame_sizing requires a frame geometry (type 'frame')")
     if opt is not None and opt.get("type") == "topology":
-        method = opt.get("method", "simp")
+        objective, method = _topology_kind(opt)
         try:
-            if method == "beso":
+            if objective not in TOPOLOGY_OBJECTIVES:
+                errors.append(f"optimization.objective must be one of {TOPOLOGY_OBJECTIVES}")
+            elif objective == "stress":
+                from .opt.stress import StressOptions
+                if method != "beso":
+                    errors.append("the stress objective is solved by BESO: use method 'beso'")
+                StressOptions(**{k: opt[k] for k in STRESS_KEYS if k in opt})
+                if "adaptive" in opt:
+                    errors.append("adaptive remeshing is available with the compliance objective (SIMP) only")
+            elif objective == "frequency":
+                from .opt.frequency import FrequencyOptions
+                if method != "simp":
+                    errors.append("the frequency objective is solved by SIMP: use method 'simp'")
+                FrequencyOptions(**{k: opt[k] for k in FREQUENCY_KEYS if k in opt})
+                if float(project.get("material", {}).get("rho", 0.0)) <= 0:
+                    errors.append("frequency optimization needs a positive material density rho")
+                if "adaptive" in opt:
+                    errors.append("adaptive remeshing is available with the compliance objective (SIMP) only")
+                if project.get("load_cases"):
+                    errors.append("the frequency objective uses the boundary conditions only: remove 'load_cases'")
+            elif method == "beso":
                 from .opt.beso import BESOOptions
                 BESOOptions(**{k: opt[k] for k in BESO_KEYS if k in opt})
                 if "adaptive" in opt:
@@ -137,6 +314,8 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
             elif method == "simp":
                 from .opt.topology import SIMPOptions
                 SIMPOptions(**{k: opt[k] for k in SIMP_KEYS if k in opt})
+                if project.get("load_cases") and "adaptive" in opt:
+                    warnings.append("adaptive remeshing estimates the error of the first load case only")
             else:
                 errors.append(f"optimization.method must be one of {TOPOLOGY_METHODS}")
         except (TypeError, ValueError) as exc:
@@ -147,11 +326,11 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
         mesh = mesh or build_mesh(project)
     except Exception as exc:  # geometry or meshing failure
         return {"valid": False, "errors": [f"geometry/mesh failed: {exc}"], "warnings": warnings, "mesh": None}
-    for b in project.get("boundary_conditions", []):
+    for b in _all_bcs(project):
         for s in (b["set"] if isinstance(b["set"], list) else [b["set"]]):
             if s not in mesh.node_sets:
                 errors.append(f"boundary condition set '{s}' not found; available: {sorted(mesh.node_sets)}")
-    for ld in project.get("loads", []):
+    for ld in _all_loads(project):
         sets = mesh.facet_sets if ld["type"] == "traction" else mesh.node_sets
         if ld.get("set") not in sets:
             errors.append(f"load set '{ld.get('set')}' not found; available: {sorted(sets)}")
@@ -166,6 +345,15 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
             errors.append("sizing optimization requires a truss geometry (type 'truss')")
         if opt["type"] == "shape_rbf" and opt.get("hole", "hole") not in mesh.node_sets:
             errors.append(f"shape_rbf hole set '{opt.get('hole', 'hole')}' not found")
+        if opt["type"] == "shape_rbf" and opt.get("gradient", "adjoint") not in ("adjoint", "fd"):
+            errors.append("shape_rbf gradient must be 'adjoint' or 'fd'")
+        for pm in opt.get("point_masses", []):
+            if "set" in pm and pm["set"] not in mesh.node_sets:
+                errors.append(f"point mass set '{pm['set']}' not found")
+            elif "set" not in pm and len(pm.get("at", [])) != mesh.dim:
+                errors.append(f"point mass needs 'set' or 'at' with {mesh.dim} coordinates")
+            if "mass" not in pm:
+                errors.append("point mass needs 'mass'")
     return {"valid": not errors, "errors": errors, "warnings": warnings, "mesh": mesh.summary()}
 
 
@@ -181,6 +369,11 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
             print(f"[{log[-1]['t']:8.2f}s] {msg}")
 
     io.write_json(os.path.join(outdir, "project.json"), project)
+    if project["geometry"].get("type") == "frame":
+        step("frame model")
+        results = _run_frame(project, outdir, step)
+        fr, *_ = build_frame(project)
+        return _finish(project, outdir, {"name": project["name"], "mesh": _frame_summary(fr)}, results, log, t0, step)
     mat = build_material(project)
     lcf = build_loadcase_fn(project)
     step("geometry + mesh")
@@ -199,6 +392,21 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
         summary["final_mesh"] = mesh.summary()
         results["cycles"] = [{k: v for k, v in r.items() if k not in ("mesh", "u")} for r in hist]
         res = solve(mesh, mat, lcf(mesh))
+    elif opt is None and project.get("analysis", {}).get("type") == "modal":
+        from .fem.modal import modal_analysis
+        n_modes = int(project["analysis"].get("n_modes", 6))
+        step(f"modal analysis ({n_modes} modes)")
+        mr = modal_analysis(mesh, mat, lcf(mesh), n_modes)
+        results.update({"frequencies": mr.frequencies.tolist(), "eigenvalues": mr.eigenvalues.tolist()})
+        io.write_vtu(os.path.join(outdir, "results.vtu"), mesh,
+                     point_data={f"mode_{k + 1}": mr.modes[:, k].reshape(-1, mesh.dim) for k in range(len(mr.frequencies))})
+        if mesh.dim == 2:
+            phi = mr.modes[:, 0].reshape(-1, 2)
+            ax = viz.plot_field(mesh, np.linalg.norm(phi, axis=1), deformed=phi,
+                                scale=0.08 * np.ptp(mesh.nodes) / max(np.abs(phi).max(), 1e-30), cmap="viridis",
+                                title=f"mode 1: f = {mr.frequencies[0]:.5g}")
+            viz.save(ax, os.path.join(outdir, "mode_1.png"))
+        return _finish(project, outdir, summary, results, log, t0, step)
     elif opt is None or mesh.etype == "bar2" and opt.get("type") != "sizing":
         step("linear static analysis")
         res = solve(mesh, mat, lcf(mesh))
@@ -224,45 +432,72 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
         from .opt.topology import SIMPOptions, TopologyProblem, run_simp
         so = SIMPOptions(**{k: opt[k] for k in SIMP_KEYS if k in opt})
         pf = _passive_fn(opt)
-        if opt.get("method", "simp") == "beso":
+        objective, method = _topology_kind(opt)
+        weights = load_case_weights(project)
+        if objective == "stress":
+            from .opt.stress import StressOptions, run_stress_beso
+            step("stress-based topology optimisation (BESO, p-norm von Mises, adjoint)")
+            s, v = pf(mesh)
+            r = run_stress_beso(TopologyProblem(mesh, mat, lcf(mesh), s, v, weights),
+                                StressOptions(**{k: opt[k] for k in STRESS_KEYS if k in opt}))
+            results.update({"max_von_mises": r.max_von_mises, "pnorm_stress": r.pnorm_stress})
+        elif objective == "frequency":
+            from .opt.frequency import FrequencyOptions, run_frequency
+            step("frequency topology optimisation (SIMP, maximum fundamental eigenfrequency)")
+            s, v = pf(mesh)
+            r = run_frequency(TopologyProblem(mesh, mat, lcf(mesh), s, v),
+                              FrequencyOptions(**{k: opt[k] for k in FREQUENCY_KEYS if k in opt}),
+                              point_masses=_point_masses(opt.get("point_masses"), mesh))
+            results.update({"frequencies": r.frequencies.tolist(), "initial_frequencies": r.initial_frequencies.tolist(),
+                            "frequency": r.frequency})
+        elif method == "beso":
             from .opt.beso import BESOOptions, run_beso
             step("topology optimisation (BESO, soft-kill)")
             s, v = pf(mesh)
-            r = run_beso(TopologyProblem(mesh, mat, lcf(mesh), s, v),
+            r = run_beso(TopologyProblem(mesh, mat, lcf(mesh), s, v, weights),
                          BESOOptions(**{k: opt[k] for k in BESO_KEYS if k in opt}))
         elif "adaptive" in opt:
             a = opt["adaptive"]
             step(f"adaptive topology optimisation ({a.get('cycles', 3)} remeshing cycles)")
             ao = AdaptiveTopologyOptions(simp=so, **{k: v for k, v in a.items()})
             out = adaptive_topology(project["geometry"], project.get("mesh", {}).get("h", 4.0), mat, lcf, pf, ao,
-                                    verbose=verbose)
+                                    verbose=verbose, weights=weights)
             r = out["result"]
             results["cycles"] = out["cycles"]
         else:
             step("topology optimisation (SIMP-OC" + (", Heaviside projection)" if so.projection else ")"))
             s, v = pf(mesh)
-            r = run_simp(TopologyProblem(mesh, mat, lcf(mesh), s, v), so)
-        results.update({"compliance": r.compliance, "volume_fraction": r.volume_fraction,
+            r = run_simp(TopologyProblem(mesh, mat, lcf(mesh), s, v, weights), so)
+        if objective != "frequency":
+            results["compliance"] = r.compliance
+        results.update({"volume_fraction": r.volume_fraction,
                         "iterations": len(r.history), "converged": r.converged, "grayness": r.grayness,
                         "history": r.history})
         fm = r.mesh
         summary["final_mesh"] = fm.summary()
-        io.write_vtu(os.path.join(outdir, "results.vtu"), fm,
-                     point_data={"displacement": r.u.reshape(-1, fm.dim)},
-                     cell_data={"density": r.xphys, "design_variable": r.x})
+        if objective == "frequency":
+            pdata = {"mode_1": r.modes[:, 0].reshape(-1, fm.dim)}
+            title = f"f1 {r.frequency:.4g} (uniform design {r.initial_frequencies[0]:.4g})"
+        else:
+            pdata = {"displacement": r.u.reshape(-1, fm.dim)}
+            title = f"compliance {r.compliance:.4g}" if objective == "compliance" else \
+                f"max von Mises {r.max_von_mises:.4g}, compliance {r.compliance:.4g}"
+        cdata = {"density": r.xphys, "design_variable": r.x}
+        if objective == "stress":
+            cdata["von_mises"] = r.von_mises
+        io.write_vtu(os.path.join(outdir, "results.vtu"), fm, point_data=pdata, cell_data=cdata)
         if fm.dim == 2:
-            viz.save(viz.plot_density(fm, r.xphys, title=f"compliance {r.compliance:.4g}"),
-                     os.path.join(outdir, "design.png"))
+            viz.save(viz.plot_density(fm, r.xphys, title=title), os.path.join(outdir, "design.png"))
             viz.save(viz.plot_mesh(fm, lw=0.1), os.path.join(outdir, "final_mesh.png"))
     elif opt["type"] == "shape_rbf":
         from .opt.shape_rbf import HoleShapeProblem, solve_hole_shape
         step("RBF shape optimisation")
-        keys = ("hole", "fixed_sets", "slide_x0", "slide_y0", "center", "n_ctrl", "p_norm")
+        keys = ("hole", "fixed_sets", "slide_x0", "slide_y0", "center", "n_ctrl", "p_norm", "gradient")
         prob = HoleShapeProblem(mesh, mat, lcf, **{k: (tuple(opt[k]) if isinstance(opt[k], list) else opt[k])
                                                    for k in keys if k in opt})
         r = solve_hole_shape(prob, maxiter=opt.get("max_iter", 60))
         results.update({k: r[k] for k in ("objective0", "objective", "max_vm0", "max_vm", "area_change",
-                                          "n_iter", "success", "design", "history")})
+                                          "n_iter", "success", "design", "history", "gradient", "gradient_check")})
         fm = r["mesh"]
         res = solve(fm, mat, lcf(fm))
         vm = von_mises(element_stress(fm, mat, res.u))
@@ -281,7 +516,10 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
                                           "max_disp_ratio", "stress")})
     else:
         raise ValueError(f"unknown optimisation type {opt['type']}")
+    return _finish(project, outdir, summary, results, log, t0, step)
 
+
+def _finish(project, outdir, summary, results, log, t0, step) -> dict:
     step("write results")
     summary["results"] = results
     summary["runtime_s"] = round(time.perf_counter() - t0, 3)

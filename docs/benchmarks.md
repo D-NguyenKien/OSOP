@@ -11,7 +11,7 @@ osop bench run fem_kirsch_plate -o bench_results
 
 Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a provenance record. `summary.json` collects them all. The reference results of the current version are in `docs/benchmarks/`.
 
-## Results (full run, OSOP 0.4.0)
+## Results (full run, OSOP 0.5.0)
 
 | Group | Benchmark | Reference | Pass criterion | Status |
 |---|---|---|---|---|
@@ -20,10 +20,16 @@ Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a
 | FEM | `fem_kirsch_plate` | Kirsch plate with hole, Kt = 3 | error decreases monotonically, finest < 5%; rate > 0.8 | PASS |
 | FEM | `fem_crosscheck_calculix` | CalculiX on the same mesh (C3D4, C3D10, CPS3) | 3D < 1e-5 relative; 2D < 2% | PASS |
 | FEM | `fem_3d_cantilever` | Timoshenko beam, tet4 and tet10 | tet4 error decreases, finest < 10%; tet10 coarsest < 2% | PASS |
+| FEM | `fem_modal_cantilever` | Euler–Bernoulli cantilever frequencies (quad4, tri3, tri6) | f1 within 1%, f2 within 4% | PASS |
+| FEM | `fem_frame_beams` | closed-form beam and frame results | relative error < 1e-9 | PASS |
 | OPT | `opt_mbb_simp` | MBB beam, 60 × 20, V = 0.5 | volume exact, converged, FD sensitivity error < 1e-4 | PASS |
 | OPT | `opt_mbb_beso_heaviside` | MBB beam: SIMP-OC, SIMP-OC + Heaviside projection, BESO | all converged, volume exact; projected grayness < 0.01; BESO within 3% of Heaviside; FD error < 1e-4 | PASS |
 | OPT | `opt_sizing_10bar` | 10-bar truss, 5060.8 lb | weight within 0.1%; constraints satisfied | PASS |
-| OPT | `opt_rbf_hole_shape` | optimal hole: ellipse 2:1 | axis ratio within 15%; peak stress −25%; area kept | PASS |
+| OPT | `opt_rbf_hole_shape` | optimal hole: ellipse 2:1 | axis ratio within 15%; peak stress −25%; area kept; adjoint gradient error < 1e-4 | PASS |
+| OPT | `opt_frame_sizing` | fully stressed stepped cantilever (closed form); portal frame | weight within 1e-6; FD error < 1e-5; constraints met | PASS |
+| OPT | `opt_multiload_symmetry` | two mirrored load cases → symmetric design | asymmetry < 1e-6; FD error < 1e-5 | PASS |
+| OPT | `opt_stress_lbracket` | minimum-compliance BESO design of the same L-bracket | peak von Mises −15% or more with < 10% more compliance; adjoint FD error < 1e-4 | PASS |
+| OPT | `opt_frequency_beam` | uniform clamped–clamped beam of the same mass | ω1 more than doubled; volume exact; FD error < 1e-4 | PASS |
 | AMR | `amr_kirsch` | exact Kirsch field | uniform needs > 2× DOF; effectivity in [0.8, 1.25] | PASS |
 | AMR | `amr_kirsch_3d` | exact plane-strain Kirsch field in a thick plate (tet4) | uniform needs > 2× DOF; effectivity in [0.7, 1.3] | PASS |
 | AMR | `amr_topology_bracket` | uniform fine-mesh SIMP | compliance within 3%, < 80% of the DOF, volume kept | PASS |
@@ -34,6 +40,10 @@ Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a
 ![3D AMR](benchmarks/amr_kirsch_3d.png)
 ![10-bar truss](benchmarks/truss10.png)
 ![RBF hole](benchmarks/rbf_hole.png)
+![Stress-based L-bracket](benchmarks/stress_lbracket.png)
+![Frequency beam](benchmarks/frequency_beam.png)
+![Two load cases](benchmarks/multiload.png)
+![Frame sizing](benchmarks/frame_sizing.png)
 
 The methods, results and discussion are in the [technical report](TECHNICAL_REPORT.md).
 

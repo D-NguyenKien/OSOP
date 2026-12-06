@@ -1,0 +1,11 @@
+{
+  "name": "lbracket_stress",
+  "description": "Stress-based topology optimization of the L-bracket (BESO, p-norm von Mises with adjoint sensitivities); load on a passive solid pad",
+  "geometry": {"type": "l_bracket", "L": 100, "a": 40, "pad": 8},
+  "mesh": {"h": 2.0, "quad": true},
+  "material": {"E": 70000, "nu": 0.3},
+  "boundary_conditions": [{"set": "top", "components": [0, 1]}],
+  "loads": [{"type": "force", "set": "load", "vector": [0, -100]}],
+  "optimization": {"type": "topology", "objective": "stress", "volfrac": 0.4, "rmin": 4.0,
+                   "stress_weight": 0.5, "pnorm": 8, "max_iter": 300, "passive_solid": ["pad"]}
+}

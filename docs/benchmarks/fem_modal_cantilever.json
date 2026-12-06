@@ -1,0 +1,70 @@
+{
+  "metrics": {
+    "euler_bernoulli": [
+      203.84516142737624,
+      1277.4758417342018
+    ],
+    "quad4": {
+      "n_dofs": 16842,
+      "frequencies": [
+        203.6877101634844,
+        1261.9656553351745,
+        3471.5171284670823,
+        6313.270191476904
+      ],
+      "rel_error": [
+        -0.0007724061870750809,
+        -0.012141275703477783
+      ]
+    },
+    "tri3": {
+      "n_dofs": 5162,
+      "frequencies": [
+        204.8844572761126,
+        1269.4034273918635,
+        3492.085336892678,
+        6313.57720216732
+      ],
+      "rel_error": [
+        0.005098457287182834,
+        -0.006319034833081383
+      ]
+    },
+    "tri6": {
+      "n_dofs": 3666,
+      "frequencies": [
+        203.57657755554774,
+        1261.258758147201,
+        3469.4754343953164,
+        6313.374697568853
+      ],
+      "rel_error": [
+        -0.0013175876726619906,
+        -0.012694630346187785
+      ]
+    }
+  },
+  "passed": true,
+  "criterion": "f1 within 1% (quick 3%) and f2 within 4% (quick 6%) of Euler-Bernoulli theory (the 2D model includes shear and rotary inertia, which lower f2 slightly)",
+  "name": "fem_modal_cantilever",
+  "group": "FEM",
+  "description": "Natural frequencies of a slender cantilever (L/H = 20, plane stress): first two bending frequencies against Euler-Bernoulli beam theory, f_n = (beta_n L)^2 / (2 pi L^2) sqrt(EI / (rho A)), for quad4, tri3 and tri6 elements.",
+  "runtime_s": 1.913,
+  "provenance": {
+    "osop_version": "0.5.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T11:54:58",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "5135902"
+  }
+}

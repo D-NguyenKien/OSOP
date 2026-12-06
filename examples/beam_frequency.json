@@ -1,0 +1,10 @@
+{
+  "name": "beam_frequency",
+  "description": "Topology optimization of a clamped-clamped beam for the maximum fundamental natural frequency (SIMP, Heaviside projection)",
+  "geometry": {"type": "rectangle", "L": 8.0, "H": 1.0},
+  "mesh": {"h": 0.1, "quad": true},
+  "material": {"E": 1.0e7, "nu": 0.3, "rho": 1.0},
+  "boundary_conditions": [{"set": ["left", "right"], "components": [0, 1]}],
+  "optimization": {"type": "topology", "objective": "frequency", "volfrac": 0.5, "rmin": 0.3,
+                   "projection": true, "max_iter": 300}
+}

@@ -68,6 +68,23 @@ def plot_density(mesh: Mesh, xphys, ax=None, title="", threshold=None):
     return ax
 
 
+def plot_frame(frame, sizes, ax=None, title=""):
+    """Plane frame with line widths proportional to the member sizes."""
+    ax = ax or plt.subplots(figsize=(8, 5))[1]
+    s = np.asarray(sizes, float)
+    w = 1.0 + 7.0 * s / max(s.max(), 1e-30)
+    for (i, j), lw, si in zip(frame.members, w, s):
+        p = frame.nodes[[i, j]]
+        ax.plot(p[:, 0], p[:, 1], color="#3b6ea8", lw=lw, solid_capstyle="round")
+        mid = p.mean(axis=0)
+        ax.annotate(f"{si:.3g}", mid, fontsize=7, ha="center", va="bottom", color="#333")
+    ax.plot(frame.nodes[:, 0], frame.nodes[:, 1], "o", color="k", ms=3)
+    ax.set_aspect("equal")
+    ax.margins(0.08)
+    ax.set_title(title)
+    return ax
+
+
 def save(fig_or_ax, path, dpi=130):
     fig = fig_or_ax.figure if hasattr(fig_or_ax, "figure") and not isinstance(fig_or_ax, plt.Figure) else fig_or_ax
     fig.tight_layout()

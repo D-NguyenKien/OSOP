@@ -1,0 +1,9 @@
+{
+  "name": "beam_modal",
+  "description": "Natural frequencies and mode shapes of a steel cantilever (N, mm, t/mm^3)",
+  "geometry": {"type": "rectangle", "L": 200.0, "H": 10.0},
+  "mesh": {"h": 1.0, "quad": true},
+  "material": {"E": 200000, "nu": 0.3, "rho": 7.85e-9},
+  "boundary_conditions": [{"set": "left", "components": [0, 1]}],
+  "analysis": {"type": "modal", "n_modes": 6}
+}

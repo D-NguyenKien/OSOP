@@ -96,9 +96,9 @@
   "name": "fem_cantilever_timoshenko",
   "group": "FEM",
   "description": "Plane-stress cantilever with parabolic end shear (exact Timoshenko-Goodier solution). Mesh refinement study: tip deflection error and energy-norm error convergence rate (expected 1 for tri3/quad4 and 2 for tri6).",
-  "runtime_s": 0.201,
+  "runtime_s": 0.209,
   "provenance": {
-    "osop_version": "0.4.0",
+    "osop_version": "0.5.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -107,11 +107,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T10:27:07",
+    "timestamp": "2026-12-06T11:54:47",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "550d733"
+    "git_commit": "5135902"
   }
 }

@@ -3,84 +3,126 @@
     "name": "fem_patch_test",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 0.483,
+    "runtime_s": 0.468,
     "criterion": "max relative error < 1e-8"
   },
   {
     "name": "fem_cantilever_timoshenko",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 0.201,
+    "runtime_s": 0.209,
     "criterion": "quad4 finest tip error < 1% (2% quick); asymptotic energy rate > 0.85 for tri3/quad4 (theory: 1) and > 1.7 for tri6 (theory: 2); tri6 tip error < 0.1%"
   },
   {
     "name": "fem_kirsch_plate",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 1.27,
+    "runtime_s": 1.371,
     "criterion": "Kt error decreases monotonically (finest < 5% in full run); asymptotic energy rate > 0.8"
   },
   {
     "name": "fem_crosscheck_calculix",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 2.716,
+    "runtime_s": 3.395,
     "criterion": "3D: < 1e-5 relative; 2D: < 2%"
   },
   {
     "name": "fem_3d_cantilever",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 4.282,
+    "runtime_s": 4.131,
     "criterion": "tet4: error decreases monotonically, finest error < 10% (20% quick) - linear tets are stiff in bending; tet10 on the coarsest mesh: error < 2% and below the finest tet4 error"
+  },
+  {
+    "name": "fem_modal_cantilever",
+    "group": "FEM",
+    "status": "PASS",
+    "runtime_s": 1.913,
+    "criterion": "f1 within 1% (quick 3%) and f2 within 4% (quick 6%) of Euler-Bernoulli theory (the 2D model includes shear and rotary inertia, which lower f2 slightly)"
+  },
+  {
+    "name": "fem_frame_beams",
+    "group": "FEM",
+    "status": "PASS",
+    "runtime_s": 0.008,
+    "criterion": "all relative errors < 1e-9 (the element is exact for end loads)"
+  },
+  {
+    "name": "opt_frame_sizing",
+    "group": "OPT",
+    "status": "PASS",
+    "runtime_s": 0.528,
+    "criterion": "cantilever weight within 1e-6 and sizes within 1e-4 of the closed form; FD sensitivity error < 1e-5; portal frame feasible (stress and drift ratios <= 1)"
+  },
+  {
+    "name": "opt_stress_lbracket",
+    "group": "OPT",
+    "status": "PASS",
+    "runtime_s": 40.501,
+    "criterion": "both converged, volume 0.4; peak von Mises at least 15% (quick 10%) below the minimum-compliance design with less than 10% more compliance; adjoint FD error < 1e-4"
+  },
+  {
+    "name": "opt_frequency_beam",
+    "group": "OPT",
+    "status": "PASS",
+    "runtime_s": 55.593,
+    "criterion": "omega1 more than doubled (quick mesh: x1.5) with respect to the uniform design, volume 0.5, eigenvalue sensitivity FD error < 1e-4"
+  },
+  {
+    "name": "opt_multiload_symmetry",
+    "group": "OPT",
+    "status": "PASS",
+    "runtime_s": 35.385,
+    "criterion": "two-case design symmetric (max density difference < 1e-6), volume exact, FD error < 1e-5"
   },
   {
     "name": "opt_mbb_simp",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 2.096,
+    "runtime_s": 1.81,
     "criterion": "|V-0.5|<1e-4, converged, FD sensitivity error < 1e-4, compliance halved"
   },
   {
     "name": "opt_mbb_beso_heaviside",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 6.055,
+    "runtime_s": 6.091,
     "criterion": "all converged with |V-0.5|<1e-3; Heaviside design grayness < 0.01; BESO compliance within 3% of the Heaviside design; projected FD sensitivity error < 1e-4 (beta = 1, 8, 32)"
   },
   {
     "name": "opt_sizing_10bar",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 0.163,
+    "runtime_s": 0.188,
     "criterion": "both weights within 0.1% of literature; constraints satisfied"
   },
   {
     "name": "opt_rbf_hole_shape",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 1.779,
-    "criterion": "axis ratio within 15% of 2; peak stress reduced > 25%; hole area preserved"
+    "runtime_s": 2.3,
+    "criterion": "axis ratio within 15% of 2; peak stress reduced > 25%; hole area preserved; adjoint gradient within 1e-4 of finite differences"
   },
   {
     "name": "amr_kirsch",
     "group": "AMR",
     "status": "PASS",
-    "runtime_s": 9.775,
+    "runtime_s": 8.98,
     "criterion": "uniform refinement needs > 2x more DOF for the same exact error; estimator effectivity in [0.8, 1.25]"
   },
   {
     "name": "amr_kirsch_3d",
     "group": "AMR",
     "status": "PASS",
-    "runtime_s": 10.736,
+    "runtime_s": 10.009,
     "criterion": "uniform refinement needs > 2x more DOF for the same exact error; estimator effectivity in [0.7, 1.3]"
   },
   {
     "name": "amr_topology_bracket",
     "group": "AMR",
     "status": "PASS",
-    "runtime_s": 166.624,
+    "runtime_s": 169.975,
     "criterion": "compliance within 3% of uniform-mesh design, < 80% of its DOF, volume kept"
   }
 ]

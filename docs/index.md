@@ -16,8 +16,8 @@ CAD  →  Mesh  →  FEM  →  Optimization  →  Adaptive Mesh Refinement  → 
 |---|---|
 | **CAD** | Parametric geometry on the OpenCASCADE kernel; STEP/IGES/BREP import; STEP export; named boundaries |
 | **Mesh** | Gmsh: tri3, quad4, tet4 and quadratic tri6, tet10 (curved edges); local refinement; background size fields |
-| **FEM** | Linear static elasticity (2D plane stress/strain, 3D, trusses); verified against exact solutions and CalculiX |
-| **Optimization** | SIMP topology optimization (OC, Heaviside projection) and BESO, truss sizing (SLSQP), RBF shape optimization |
+| **FEM** | Linear static elasticity (2D plane stress/strain, 3D, trusses, plane frames) and modal analysis; verified against exact solutions and CalculiX |
+| **Optimization** | SIMP topology optimization (OC, Heaviside projection) and BESO with several load cases; stress-based and frequency topology optimization; truss and frame sizing (SLSQP); RBF shape optimization with adjoint gradients |
 | **Adaptive mesh** | ZZ error estimator, adaptive FEM and adaptive topology optimization in 2D and 3D |
 | **Results** | JSON results with provenance, VTU files for ParaView, PNG figures |
 | **Automation** | JSON project files, command-line interface, Python API, MCP server for AI agents |

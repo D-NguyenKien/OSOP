@@ -41,9 +41,9 @@
   "name": "fem_patch_test",
   "group": "FEM",
   "description": "Patch tests on unstructured meshes: a linear displacement field (tri3, quad4, tet4) and a quadratic pure-bending field (tri6, tet10) imposed on the boundary must be reproduced exactly (to round-off) in the interior.",
-  "runtime_s": 0.483,
+  "runtime_s": 0.468,
   "provenance": {
-    "osop_version": "0.4.0",
+    "osop_version": "0.5.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -52,11 +52,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T10:27:07",
+    "timestamp": "2026-12-06T11:54:47",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "550d733"
+    "git_commit": "5135902"
   }
 }

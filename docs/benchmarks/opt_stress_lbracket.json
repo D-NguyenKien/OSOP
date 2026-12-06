@@ -1,0 +1,45 @@
+{
+  "metrics": {
+    "compliance_design": {
+      "compliance": 28.991663043402138,
+      "max_von_mises": 94.64968913254506,
+      "iterations": 56
+    },
+    "stress_design": {
+      "compliance": 30.02247794852734,
+      "max_von_mises": 70.15801013937768,
+      "pnorm_stress": 87.84346715896216,
+      "iterations": 53,
+      "volume_fraction": 0.4
+    },
+    "peak_stress_reduction": 0.2587613252365768,
+    "adjoint_fd_error": 6.768015491312971e-09,
+    "n_elements": 6400
+  },
+  "figures": [
+    "docs/benchmarks/stress_lbracket.png"
+  ],
+  "passed": true,
+  "criterion": "both converged, volume 0.4; peak von Mises at least 15% (quick 10%) below the minimum-compliance design with less than 10% more compliance; adjoint FD error < 1e-4",
+  "name": "opt_stress_lbracket",
+  "group": "OPT",
+  "description": "Stress-based topology optimization of the L-bracket (re-entrant corner, V = 0.4): BESO with the weighted compliance / p-norm von Mises objective (w = 0.5) against the minimum-compliance BESO design on the same mesh; adjoint p-norm sensitivities against finite differences.",
+  "runtime_s": 40.501,
+  "provenance": {
+    "osop_version": "0.5.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T12:22:46",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "5135902"
+  }
+}

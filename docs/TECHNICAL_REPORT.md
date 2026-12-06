@@ -1,11 +1,11 @@
 # OSOP – Technical Report: Verification and Benchmark Results
 
-**Software:** OSOP 0.4.0 – Open Structural Optimization Platform (development version)
+**Software:** OSOP 0.5.0 – Open Structural Optimization Platform (development version)
 **Author:** D. Nguyen Kien, School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam. Email: d.nguyenkien@haui.edu.vn or nkdung@hotmail.com
 **Date:** 6 December 2026
 **License:** MIT. © 2026 D. Nguyen Kien.
 
-This report describes what OSOP 0.4.0 implements and how it was verified. All figures and numbers come from `osop bench run -o docs/benchmarks`. The full JSON results are stored in `docs/benchmarks/`, together with library versions, parameters and run times. Running the same command reproduces them.
+This report describes what OSOP 0.5.0 implements and how it was verified. All figures and numbers come from `osop bench run -o docs/benchmarks`. The full JSON results are stored in `docs/benchmarks/`, together with library versions, parameters and run times. Running the same command reproduces them.
 
 ---
 
@@ -14,12 +14,12 @@ This report describes what OSOP 0.4.0 implements and how it was verified. All fi
 | Area | Implemented | Verification |
 |---|---|---|
 | CAD and meshing | Parametric OpenCASCADE geometry, STEP/IGES/BREP import, STEP export, 2D/3D Gmsh meshing | 7 tests; figures `docs/figures/cad_mesh_*.png` |
-| Finite element analysis | Linear static elasticity: bar2, tri3, tri6, quad4, tet4, tet10 | 5 benchmarks against analytical solutions and CalculiX |
-| Optimization | SIMP topology (OC, Heaviside projection), BESO, truss sizing, RBF shape | 4 benchmarks with literature or theoretical references |
+| Finite element analysis | Linear static elasticity: bar2, tri3, tri6, quad4, tet4, tet10, plane frames (beam2); modal analysis | 7 benchmarks against analytical solutions and CalculiX |
+| Optimization | SIMP topology (OC, Heaviside projection), BESO, several load cases, stress-based and frequency topology, truss and frame sizing, RBF shape with adjoint gradients | 8 benchmarks with literature, closed-form or comparative references |
 | Adaptive mesh refinement | ZZ error estimator, adaptive FEM and adaptive topology optimization in 2D and 3D | 3 benchmarks against uniform refinement |
-| Workflow | JSON project files with validation, command-line interface, Python API, MCP server, provenance records | 8 example projects; workflow and MCP tests |
+| Workflow | JSON project files with validation, command-line interface, Python API, MCP server, provenance records | 16 example projects; workflow and MCP tests |
 
-**Test suite:** 55/55 tests pass (`pytest -q`, about 80 s). **Benchmark Hub:** 12/12 benchmarks pass (about 4 min).
+**Test suite:** 86/86 tests pass (`pytest -q`, about 2.5 min). **Benchmark Hub:** 18/18 benchmarks pass (about 6 min).
 
 ---
 
@@ -62,6 +62,18 @@ This report describes what OSOP 0.4.0 implements and how it was verified. All fi
 | `fem_3d_cantilever` | Timoshenko beam theory | tet4: 46% → 16% → **5.6%** (17 517 DOF; linear tets are stiff in bending). tet10: **0.92%** with 2 997 DOF | ✅ |
 
 Reactions balance the applied loads to machine precision (`test_equilibrium_reactions`).
+
+**Modal analysis** (`fem_modal_cantilever`). Consistent mass matrices and the shift-invert Lanczos solver; cantilever 200 × 10 (steel, plane stress) against Euler–Bernoulli theory:
+
+| Element | DOF | f1 error | f2 error |
+|---|---|---|---|
+| quad4 | 16 842 | −0.08% | −1.2% |
+| tri3 | 5 162 | +0.51% | −0.63% |
+| tri6 | 3 666 | −0.13% | −1.3% |
+
+The second frequency is slightly below beam theory because the 2D model includes shear deformation and rotary inertia (Timoshenko effects, slenderness 20).
+
+**Plane frames** (`fem_frame_beams`). Euler–Bernoulli beam-column, 3 DOF per node. Cantilever tip deflection and root stress, the centre deflection of a fixed–fixed beam with a central load, and an inclined cantilever (axial and transverse response): all errors below 2e-12 (the element is exact for nodal loads).
 
 ![Bracket stress](figures/fem_bracket_vonmises.png)
 
@@ -107,6 +119,87 @@ Six control points define the hole boundary (a spline in the polar angle). The b
 - On the bracket (`examples/`), BESO reaches 78.86 in 64 iterations and SIMP + Heaviside 78.87 in 200 iterations.
 
 ![BESO and projection](benchmarks/mbb_beso_heaviside.png)
+
+### 3.5 Several load cases (`opt_multiload_symmetry`)
+The objective is the weighted sum of compliances \(\sum_k w_k F_k^\mathsf{T}u_k\); its sensitivity is the weighted sum of the case sensitivities, with one solve per case. A cantilever 2 × 1 (80 × 40 quad4, V = 0.4) with two mirrored tip loads (up and down, equal weights) must give a design symmetric about the mid-plane, which a single combined load (zero resultant) cannot produce.
+
+- Asymmetry (max density difference to the mirrored design): **6.4e-10**; weighted compliance 191.9 after 163 iterations.
+- Sensitivities against finite differences: **6.1e-9**.
+
+![Two load cases](benchmarks/multiload.png)
+
+### 3.6 Stress-based topology optimization (`opt_stress_lbracket`)
+**Formulation.** Soft-kill BESO with the objective \(J = (1-w)\,c/c_0 + w\,P/P_0\):
+- \(P\) is the p-norm (p = 8) of qp-relaxed centroid von Mises stresses \(\sigma_e = x_e^{0.5}\sqrt{s_e^\mathsf{T}Vs_e}\) over the solid elements;
+- \(c_0\) and \(P_0\) are the values of the first iteration;
+- the adjoint load is \(\partial P/\partial u\), giving one extra solve per iteration;
+- the element sensitivity number is \(x_e^{p-1}[(1-w)\,u_e^\mathsf{T}K_e^0u_e/c_0 + w\,\lambda_e^\mathsf{T}K_e^0u_e/P_0]/v_e\), filtered and history-averaged as in compliance BESO.
+
+With w = 0 the run is identical to compliance BESO (tested).
+
+**Safeguards.** Two safeguards were added after a parameter study showed disconnected designs (compliance ~1e9) for some settings:
+- negative stress terms \(\lambda_e^\mathsf{T}K_e^0u_e\) are set to zero;
+- a step that raises the compliance by more than 1.5× is rejected: the design goes back to the previous one, ER is halved and w is halved.
+
+**Problem.** L-bracket 100 × 100 with arms of width 40, clamped at the top. The load (100, downward) is applied on a passive solid pad 8 × 8 at the free arm tip; V = 0.4; 6400 quad4 elements; filter radius 4 (2 elements).
+
+| Design | Compliance | Peak von Mises | Iterations |
+|---|---|---|---|
+| Minimum compliance (BESO) | 28.99 | 94.6 | 56 |
+| **Stress-based, w = 0.5** | **30.02 (+3.6%)** | **70.2 (−25.9%)** | 53 |
+
+The stress design moves material away from the re-entrant corner and rounds it. The adjoint p-norm sensitivities agree with central finite differences to **6.8e-9** (relative).
+
+**Parameter study** (with the safeguards; h = 2–3, w = 0.3–0.7):
+
+| Filter radius | Peak reduction | Failures |
+|---|---|---|
+| 2 elements | 12–27% | none |
+| 2.5 elements | 13–22% | none |
+| 3 elements | 1–18% | none |
+| 4 elements | −21% to +1% | one disconnected design (h = 3, w = 0.5) |
+
+**Notes.**
+- The method needs a filter of about 2 elements. Large filters blur the stress concentration, and the compliance term then dominates.
+- Without a load pad, the singular stress under a point load dominates the p-norm.
+- These designs are heuristic. A pure stress objective (w = 1) is not recommended, and hard stress constraints are not implemented.
+
+![Stress-based L-bracket](benchmarks/stress_lbracket.png)
+
+### 3.7 Frequency topology optimization (`opt_frequency_beam`)
+**Formulation.** Maximize \(\omega_1\) of \(K\phi = \omega^2M\phi\) at a given volume.
+- Stiffness interpolation: SIMP, p = 3.
+- Mass interpolation (Du & Olhoff 2007): \(\rho = x\) for \(x > 0.1\), \(6\cdot10^5x^6 - 5\cdot10^6x^7\) below, which suppresses localized modes in void regions.
+- Sensitivity: \(\phi^\mathsf{T}(\partial K - \lambda\,\partial M)\phi\), averaged over modes within 2% of \(\lambda_1\).
+- Update: damped OC (\(\eta\) = 0.3, move limit 0.05) with history averaging and Heaviside projection (β = 1 → 16).
+- Safeguard: a step that lowers \(\omega_1\) by more than 20% below the best design of the current projection phase is rejected (return to that design, half the move limit).
+
+**Problem.** Clamped–clamped beam 8 × 1, E = 10⁷, ρ = 1, V = 0.5, 80 × 10 quad4 (the setting of Du & Olhoff).
+
+- ω1: **145.6 (uniform) → 359.2 (×2.47)**; ω2/ω1 = 1.10; volume exact.
+- Eigenvalue sensitivities against finite differences: **2.9e-7**.
+
+**Limitations observed.**
+- Without the safeguard, OC with strong projection oscillated and on finer meshes collapsed to near-zero frequencies (a thin load path is cut). The safeguard prevents collapse, but ω1 still oscillates by a few percent at β = 16 and the run stops at the iteration limit, not on a convergence criterion.
+- The final grayness is 0.19. On a 40 × 5 mesh, thin quad4 members are too stiff in bending and the gain is overestimated (×4.5).
+- A bound formulation with MMA (Du & Olhoff) would be more robust. OSOP keeps OC so that it depends only on its own MIT-licensed code.
+
+![Frequency beam](benchmarks/frequency_beam.png)
+
+### 3.8 Adjoint shape sensitivities (`opt_rbf_hole_shape`)
+The RBF shape gradient uses one adjoint solve per iteration. The total derivative is \(dP/dd = (\partial P/\partial X - \lambda^\mathsf{T}\partial(Ku)/\partial X)\,dX/dd\), where:
+- \(dX/dd\) is exact (the RBF morphing is linear in the control values);
+- the element-level partial derivatives are central differences at fixed \(u\), which is cheap and local.
+
+Agreement with full finite differences: **4.7e-6**. The optimum is unchanged (axis ratio 2.18, peak 5.03 → 3.28).
+
+### 3.9 Frame sizing (`opt_frame_sizing`)
+SLSQP with direct-differentiation sensitivities of the member-end stresses \(N/A \pm Mc/I\) and of the displacements.
+- **Stepped cantilever** (5 members, rectangular sections of width 50, tip load 50 kN, σ_allow = 160): the fully stressed closed form \(h_i = \sqrt{6M_i/(b\sigma)}\) is reproduced; weight error **2e-14**, size error **4e-14**.
+- **Portal frame** (circular members, stress limit 160, drift limit 15): weight 0.682, stress ratio 1.000, drift ratio 0.948; the sizes of the two beam members are equal, as symmetry requires.
+- Sensitivities against finite differences: **2.8e-8**.
+
+![Frame sizing](benchmarks/frame_sizing.png)
 
 ## 4. Adaptive mesh refinement
 
@@ -184,7 +277,7 @@ Adaptive topology optimization uses the same machinery in 3D (`test_adaptive_top
 
 ## 5. Workflow
 
-One JSON project file describes the whole chain: geometry → mesh → material → constraints and loads → optimization. `osop validate` checks it without solving, and `osop run` produces a result folder with provenance. Eight example projects are in `examples/`.
+One JSON project file describes the whole chain: geometry → mesh → material → constraints and loads → optimization. `osop validate` checks it without solving, and `osop run` produces a result folder with provenance. Sixteen example projects are in `examples/`.
 
 ## 6. Limitations
 
@@ -194,16 +287,17 @@ One JSON project file describes the whole chain: geometry → mesh → material 
 | FEM core language | Python + NumPy/SciPy (vectorised). Fast enough for about 10⁵ DOF in 2D. Assembly and solve can move to C++ or PETSc for large models. |
 | Element order | Linear and quadratic triangles/tetrahedra; quad8/quad9 and hexahedra are not available. The ZZ estimator and AMR use linear elements. |
 | AMR | Triangles (2D) and tetrahedra (3D). In 3D the size field is interpolated by inverse-distance weighting. |
-| Topology | Compliance objective with one volume constraint (SIMP-OC or BESO). Stress or frequency objectives and several constraints are not implemented yet. |
-| RBF shape | Finite-difference gradients, suitable for few variables. Adjoint sensitivities are needed for many variables. |
-| Sizing | Trusses only. |
+| Topology | Compliance (one or several load cases), stress (BESO, weighted with compliance) and fundamental frequency (SIMP-OC) objectives, each with one volume constraint. Hard stress constraints and several simultaneous constraints need a general optimizer (MMA-type); this is left open for licensing reasons. Stress and frequency objectives are 2D-tested only and are not combined with adaptive refinement. |
+| Frequency | OC heuristic with a step safeguard: ω1 oscillates at high projection sharpness (section 3.7). |
+| RBF shape | Adjoint gradients with semi-analytic element derivatives; the hole parametrization is polar (star-shaped holes). |
+| Sizing | Trusses and plane frames (rectangular or circular solid sections; Euler–Bernoulli, no buckling or second-order effects). |
 | AI-agent interface | MCP server with workspace, CAD-path and problem-size controls. |
 
 ## 7. Reproduction
 
 ```bash
-pip install -e ".[dev,mcp]" && pytest -q      # 55 tests
-osop bench run -o docs/benchmarks             # 12 benchmarks + figures
+pip install -e ".[dev,mcp]" && pytest -q      # 86 tests
+osop bench run -o docs/benchmarks             # 18 benchmarks + figures
 python examples/make_figures.py               # CAD/mesh and FEM figures
 ```
 

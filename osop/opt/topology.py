@@ -5,7 +5,7 @@ projection) with the Optimality Criteria (OC) update.
 Works on any osop Mesh (structured quad grids, unstructured tri/quad/tet meshes, linear or
 quadratic), which is what allows the mesh to change between cycles (adaptive optimisation).
 
-    minimise   c(x) = F^T u(x)
+    minimise   c(x) = sum_k w_k F_k^T u_k(x)      (one or several load cases)
     subject to sum(v_e * xphys_e) <= volfrac * sum(v_e),  K(xphys) u = F,  0 <= x <= 1
 
     x_tilde = W x                                   (density filter)
@@ -60,11 +60,42 @@ class SIMPOptions:
 
 @dataclass
 class TopologyProblem:
+    """``loadcase`` is one LoadCase or a list of them; with several load cases the objective
+    is the weighted sum of their compliances (``weights``, default 1 each)."""
+
     mesh: Mesh
     material: Material
-    loadcase: LoadCase
+    loadcase: LoadCase | list
     passive_solid: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=int))
     passive_void: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=int))
+    weights: list | None = None
+
+    @property
+    def loadcases(self) -> list:
+        return list(self.loadcase) if isinstance(self.loadcase, (list, tuple)) else [self.loadcase]
+
+
+class LoadStates:
+    """Assembled load vectors and boundary conditions of all load cases of a problem."""
+
+    def __init__(self, problem: TopologyProblem):
+        mesh, mat = problem.mesh, problem.material
+        lcs = problem.loadcases
+        w = np.ones(len(lcs)) if problem.weights is None else np.asarray(problem.weights, float)
+        if len(w) != len(lcs):
+            raise ValueError("one weight per load case is required")
+        self.cases = [(float(wk), assemble_loads(mesh, lc, mat.thickness), *dirichlet_dofs(mesh, lc.bcs))
+                      for wk, lc in zip(w, lcs)]
+
+    def solve(self, K):
+        """Returns (weighted compliance, [u_k])."""
+        us = [solve_system(K, F, fixed, vals) for _, F, fixed, vals in self.cases]
+        c = sum(w * float(F @ u) for (w, F, _, _), u in zip(self.cases, us))
+        return c, us
+
+    def energy(self, Ke0, edofs, us):
+        """Weighted element strain energies sum_k w_k u_k,e^T Ke0 u_k,e."""
+        return sum(w * element_strain_energy(Ke0, edofs, u) for (w, *_), u in zip(self.cases, us))
 
 
 @dataclass
@@ -93,7 +124,7 @@ def filter_matrix(mesh: Mesh, rmin: float) -> sp.csr_matrix:
     D = tree.sparse_distance_matrix(tree, rmin, output_type="coo_matrix")
     w = rmin - D.data
     H = sp.coo_matrix((w, (D.row, D.col)), shape=(len(c), len(c))).tocsr()
-    H = H + sp.diags(np.full(len(c), rmin))  # diagonal (distance 0 is dropped by sparse_distance_matrix)
+    H = H + sp.diags(np.full(len(c), float(rmin)))  # diagonal (distance 0 is dropped by sparse_distance_matrix)
     H = H @ sp.diags(v)
     rows = np.asarray(H.sum(axis=1)).ravel()
     return (sp.diags(1.0 / rows) @ H).tocsr()
@@ -158,8 +189,7 @@ def run_simp(problem: TopologyProblem, opts: SIMPOptions, x0: np.ndarray | None 
     v = mesh.measures()
     Vtot = v.sum()
     asm = Assembler(mesh, mat)
-    F = assemble_loads(mesh, problem.loadcase, mat.thickness)
-    fixed, vals = dirichlet_dofs(mesh, problem.loadcase.bcs)
+    loads = LoadStates(problem)
     dmap = DensityMap(mesh, opts, problem.passive_solid, problem.passive_void)
     solid, void = dmap.solid, dmap.void
     fixed_mask = np.zeros(ne, bool)
@@ -182,9 +212,8 @@ def run_simp(problem: TopologyProblem, opts: SIMPOptions, x0: np.ndarray | None 
     for it in range(1, opts.max_iter + 1):
         xp, dp = dmap.physical(x)
         scale = Emin + xp**p * (1 - Emin)
-        u = solve_system(asm.K(scale), F, fixed, vals)
-        ce = element_strain_energy(asm.Ke0, asm.edofs, u)
-        c = float(F @ u)
+        c, us = loads.solve(asm.K(scale))
+        ce = loads.energy(asm.Ke0, asm.edofs, us)
         dc_p = -p * xp ** (p - 1) * (1 - Emin) * ce
         dc_p[fixed_mask] = 0.0
         if opts.filter == "density":
@@ -226,8 +255,8 @@ def run_simp(problem: TopologyProblem, opts: SIMPOptions, x0: np.ndarray | None 
                 move = 0.5 * opts.move  # damp oscillations of boundary elements at sharp projection
     xp, _ = dmap.physical(x)
     scale = Emin + xp**p * (1 - Emin)
-    u = solve_system(asm.K(scale), F, fixed, vals)
-    return TopologyResult(mesh=mesh, x=x, xphys=xp, u=u, compliance=float(F @ u),
+    c, us = loads.solve(asm.K(scale))
+    return TopologyResult(mesh=mesh, x=x, xphys=xp, u=us[0], compliance=c,
                           volume_fraction=float(v @ xp / Vtot), history=history,
                           converged=converged, runtime_s=time.perf_counter() - t0)
 
@@ -240,14 +269,13 @@ def compliance_and_gradient(problem: TopologyProblem, opts: SIMPOptions, x: np.n
     """
     mesh, mat = problem.mesh, problem.material
     asm = Assembler(mesh, mat)
-    F = assemble_loads(mesh, problem.loadcase, mat.thickness)
-    fixed, vals = dirichlet_dofs(mesh, problem.loadcase.bcs)
+    loads = LoadStates(problem)
     dmap = DensityMap(mesh, opts, problem.passive_solid, problem.passive_void)
     if opts.projection and beta is not None:
         dmap.beta = beta
     xp, dp = dmap.physical(x)
     scale = opts.Emin + xp**opts.penal * (1 - opts.Emin)
-    u = solve_system(asm.K(scale), F, fixed, vals)
-    ce = element_strain_energy(asm.Ke0, asm.edofs, u)
+    c, us = loads.solve(asm.K(scale))
+    ce = loads.energy(asm.Ke0, asm.edofs, us)
     dc_p = -opts.penal * xp ** (opts.penal - 1) * (1 - opts.Emin) * ce
-    return float(F @ u), dmap.backprop(dc_p, dp)
+    return c, dmap.backprop(dc_p, dp)

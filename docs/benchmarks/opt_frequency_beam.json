@@ -1,0 +1,40 @@
+{
+  "metrics": {
+    "omega1_uniform": 145.56920201138058,
+    "omega1": 359.16544328866337,
+    "gain": 2.467317525451461,
+    "omega2_over_omega1": 1.0993330236813996,
+    "grayness": 0.18879940451415608,
+    "iterations": 300,
+    "converged": false,
+    "volume_fraction": 0.499999999783442,
+    "sensitivity_fd_error": 2.8539481541717266e-07,
+    "n_elements": 3200
+  },
+  "figures": [
+    "docs/benchmarks/frequency_beam.png"
+  ],
+  "passed": true,
+  "criterion": "omega1 more than doubled (quick mesh: x1.5) with respect to the uniform design, volume 0.5, eigenvalue sensitivity FD error < 1e-4",
+  "name": "opt_frequency_beam",
+  "group": "OPT",
+  "description": "Maximum fundamental eigenfrequency of a clamped-clamped beam 8 x 1 (E = 1e7, rho = 1, V = 0.5; Du & Olhoff 2007 setting): SIMP with the Du-Olhoff mass interpolation, damped OC and Heaviside projection. Eigenvalue sensitivities against finite differences.",
+  "runtime_s": 55.593,
+  "provenance": {
+    "osop_version": "0.5.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T11:56:53",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "5135902"
+  }
+}

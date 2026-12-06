@@ -9,7 +9,7 @@
         "compliance": 25.596166630007335,
         "exact_rel_error": 0.10381695329867588,
         "effectivity": 0.8286785810271698,
-        "time_s": 0.005448102000173094
+        "time_s": 0.005418234000899247
       },
       {
         "cycle": 1,
@@ -19,7 +19,7 @@
         "compliance": 25.90825237542599,
         "exact_rel_error": 0.03573389505076665,
         "effectivity": 0.9560276185085452,
-        "time_s": 0.018434780000006867
+        "time_s": 0.019097747999694548
       },
       {
         "cycle": 2,
@@ -29,7 +29,7 @@
         "compliance": 25.947050220276818,
         "exact_rel_error": 0.010807807058445721,
         "effectivity": 0.9930987070632296,
-        "time_s": 0.10649126499993145
+        "time_s": 0.09613082500072778
       },
       {
         "cycle": 3,
@@ -39,7 +39,7 @@
         "compliance": 25.949807452677288,
         "exact_rel_error": 0.006097582900295614,
         "effectivity": 0.9908122236369465,
-        "time_s": 0.3720512739996593
+        "time_s": 0.3336765909989481
       },
       {
         "cycle": 4,
@@ -49,7 +49,7 @@
         "compliance": 25.950222487064952,
         "exact_rel_error": 0.004727883666162744,
         "effectivity": 0.9913911203377955,
-        "time_s": 0.6756143440002234
+        "time_s": 0.6247726180008613
       }
     ],
     "uniform": [
@@ -89,9 +89,9 @@
   "name": "amr_kirsch",
   "group": "AMR",
   "description": "Error-driven AMR (ZZ estimator, equidistribution) on the Kirsch problem vs uniform refinement, measured with the EXACT energy error.  Research question 1: lower error at the same number of DOF?",
-  "runtime_s": 9.775,
+  "runtime_s": 8.98,
   "provenance": {
-    "osop_version": "0.4.0",
+    "osop_version": "0.5.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -100,11 +100,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T10:27:35",
+    "timestamp": "2026-12-06T11:57:48",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "550d733"
+    "git_commit": "5135902"
   }
 }

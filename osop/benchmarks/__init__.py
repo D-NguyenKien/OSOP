@@ -5,5 +5,5 @@ from . import fem_benchmarks  # noqa: F401,E402  (registers benchmarks)
 
 
 def load_all():
-    from . import opt_benchmarks  # noqa: F401
+    from . import advanced_benchmarks, opt_benchmarks  # noqa: F401
     return REGISTRY
