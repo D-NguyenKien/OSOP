@@ -14,8 +14,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # system libraries needed by the Gmsh wheel, and CalculiX for the solver cross-check
-  APT_PACKAGES: libglu1-mesa libxcursor1 libxinerama1 libxft2 libxrender1 calculix-ccx
+  # system libraries needed by the Gmsh wheel, CalculiX for the solver cross-check and the
+  # Ipopt library (with BLAS/LAPACK) for the optional IPOPT optimizer (cyipopt)
+  APT_PACKAGES: >-
+    libglu1-mesa libxcursor1 libxinerama1 libxft2 libxrender1 calculix-ccx
+    coinor-libipopt-dev liblapack-dev libblas-dev pkg-config
 
 jobs:
   tests:
@@ -34,7 +37,7 @@ jobs:
       - name: Install system packages
         run: sudo apt-get update -q && sudo apt-get install -y -q $APT_PACKAGES
       - name: Install OSOP
-        run: pip install -e ".[dev,mcp]"
+        run: pip install -e ".[dev,mcp,ipopt]"
       - name: Run tests
         run: pytest -q -m "not slow"
 
@@ -51,7 +54,7 @@ jobs:
       - name: Install system packages
         run: sudo apt-get update -q && sudo apt-get install -y -q $APT_PACKAGES
       - name: Install OSOP
-        run: pip install -e ".[dev,mcp]"
+        run: pip install -e ".[dev,mcp,ipopt]"
       - name: Run slow tests
         run: pytest -q -m slow
       - name: Run all benchmarks (quick mode)

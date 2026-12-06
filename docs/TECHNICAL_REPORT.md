@@ -1,11 +1,11 @@
 # OSOP – Technical Report: Verification and Benchmark Results
 
-**Software:** OSOP 0.5.0 – Open Structural Optimization Platform (development version)
+**Software:** OSOP 0.6.0 – Open Structural Optimization Platform (development version)
 **Author:** D. Nguyen Kien, School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam. Email: d.nguyenkien@haui.edu.vn or nkdung@hotmail.com
 **Date:** 6 December 2026
 **License:** MIT. © 2026 D. Nguyen Kien.
 
-This report describes what OSOP 0.5.0 implements and how it was verified. All figures and numbers come from `osop bench run -o docs/benchmarks`. The full JSON results are stored in `docs/benchmarks/`, together with library versions, parameters and run times. Running the same command reproduces them.
+This report describes what OSOP 0.6.0 implements and how it was verified. All figures and numbers come from `osop bench run -o docs/benchmarks`. The full JSON results are stored in `docs/benchmarks/`, together with library versions, parameters and run times. Running the same command reproduces them.
 
 ---
 
@@ -15,11 +15,11 @@ This report describes what OSOP 0.5.0 implements and how it was verified. All fi
 |---|---|---|
 | CAD and meshing | Parametric OpenCASCADE geometry, STEP/IGES/BREP import, STEP export, 2D/3D Gmsh meshing | 7 tests; figures `docs/figures/cad_mesh_*.png` |
 | Finite element analysis | Linear static elasticity: bar2, tri3, tri6, quad4, tet4, tet10, plane frames (beam2); modal analysis | 7 benchmarks against analytical solutions and CalculiX |
-| Optimization | SIMP topology (OC, Heaviside projection), BESO, several load cases, stress-based and frequency topology, truss and frame sizing, RBF shape with adjoint gradients | 8 benchmarks with literature, closed-form or comparative references |
+| Optimization | SIMP topology (OC, Heaviside projection), BESO, several load cases, stress-based and frequency topology, gradient-based topology with several constraints (IPOPT), truss and frame sizing, RBF shape with adjoint gradients | 11 benchmarks with literature, closed-form or comparative references |
 | Adaptive mesh refinement | ZZ error estimator, adaptive FEM and adaptive topology optimization in 2D and 3D | 3 benchmarks against uniform refinement |
-| Workflow | JSON project files with validation, command-line interface, Python API, MCP server, provenance records | 16 example projects; workflow and MCP tests |
+| Workflow | JSON project files with validation, command-line interface, Python API, MCP server, provenance records | 17 example projects; workflow and MCP tests |
 
-**Test suite:** 86/86 tests pass (`pytest -q`, about 2.5 min). **Benchmark Hub:** 18/18 benchmarks pass (about 6 min).
+**Test suite:** 100/100 tests pass (`pytest -q`). **Benchmark Hub:** 21/21 benchmarks pass (about 12 min; the three IPOPT benchmarks are skipped without IPOPT).
 
 ---
 
@@ -201,6 +201,40 @@ SLSQP with direct-differentiation sensitivities of the member-end stresses \(N/A
 
 ![Frame sizing](benchmarks/frame_sizing.png)
 
+### 3.10 Gradient-based topology optimization with IPOPT (`opt_ipopt_*`)
+**Method.** The SIMP problem with a density filter and optional Heaviside projection is passed to IPOPT 3.11 (interior point; limited-memory BFGS Hessian; MUMPS linear solver) through cyipopt. IPOPT is an optional dependency under the Eclipse Public License; OSOP only calls it.
+
+- **Responses:** volume, weighted compliance, the p-norm stress of each load case and the lowest eigenvalues. All have analytic adjoint sensitivities; the benchmarks require agreement with central finite differences below 1e-4 (measured 4e-6 to 4e-5).
+- **Scaling:** each function is scaled by the inverse of its largest density derivative at the initial design.
+- **Outer loops:** the run is split into outer loops with warm starts (multipliers kept, barrier parameter 1e-5). Between loops the projection β doubles and the stress normalisation is updated.
+
+**Stress constraint.** The constraint is \(c_n PN \le \sigma_{\lim}\), where \(c_n = \max\sigma/PN\) is updated between outer loops (damped average), following Le et al. 2010.
+
+**Frequency.** Bound formulation: maximize \(\beta\) subject to \(\beta \le \lambda_i/\lambda_0\), i = 1..4, with the volume constraint as an equality, and a move limit of 0.1 per outer loop.
+
+| Benchmark | Result | Reference |
+|---|---|---|
+| `opt_ipopt_mbb` (60 × 20) | c = **209.38**, 163 iterations, converged | SIMP-OC 210.94 (−0.7%) |
+| `opt_ipopt_stress_lbracket` (a) min c, V ≤ 0.5 | c = 25.12, max vM = **82.5** | violates the limit 60 by 38% |
+| (b) min c, V ≤ 0.5, max vM ≤ 60 | c = 25.68 (**+2.2%**), max vM = **61.6** (within the 5% p-norm tolerance), grayness 0.08 | |
+| (c) min V, max vM ≤ 60 | V = **0.428**, max vM = 60.1, grayness 0.14 | |
+| `opt_ipopt_frequency_beam` (80 × 10) | ω1 = **373.5**, ω1 ≈ ω2 (bimodal), grayness 0.38 | SIMP-OC 359.2, grayness 0.19 |
+
+![IPOPT stress constraints](benchmarks/ipopt_stress_lbracket.png)
+
+**Development notes.** These issues were found while testing:
+1. **Projection with the volume objective:** without a move limit, the run collapsed to V = 0.01 with an infeasible stress. A move limit of 0.2 per outer loop fixed it.
+2. **Frequency, inequality volume constraint:** the optimizer used only 19% of the material and reported a meaningless frequency. The Du–Olhoff interpolation makes low densities stiffer per unit mass than solid material.
+3. **Frequency without a move limit:** IPOPT stayed infeasible on the coarse mesh.
+4. **Unscaled problems:** IPOPT stalled (frequency designs with grayness 0.94).
+5. **Restarting each outer loop cold:** the near-0/1 design was pushed back into the interior and changed completely. Warm starts fixed this.
+
+**Limitations.**
+- The runs typically end at the iteration limit, not on IPOPT's optimality test. The designs are feasible but not certified optimal.
+- Run time is several minutes for a few thousand elements.
+- The frequency design is greyer than the OC design.
+- An MMA-type optimizer remains the reference method for topology optimization; it is not included for licensing reasons.
+
 ## 4. Adaptive mesh refinement
 
 ### 4.1 Adaptive FEM (`amr_kirsch`)
@@ -277,7 +311,7 @@ Adaptive topology optimization uses the same machinery in 3D (`test_adaptive_top
 
 ## 5. Workflow
 
-One JSON project file describes the whole chain: geometry → mesh → material → constraints and loads → optimization. `osop validate` checks it without solving, and `osop run` produces a result folder with provenance. Sixteen example projects are in `examples/`.
+One JSON project file describes the whole chain: geometry → mesh → material → constraints and loads → optimization. `osop validate` checks it without solving, and `osop run` produces a result folder with provenance. Seventeen example projects are in `examples/`.
 
 ## 6. Limitations
 
@@ -287,7 +321,7 @@ One JSON project file describes the whole chain: geometry → mesh → material 
 | FEM core language | Python + NumPy/SciPy (vectorised). Fast enough for about 10⁵ DOF in 2D. Assembly and solve can move to C++ or PETSc for large models. |
 | Element order | Linear and quadratic triangles/tetrahedra; quad8/quad9 and hexahedra are not available. The ZZ estimator and AMR use linear elements. |
 | AMR | Triangles (2D) and tetrahedra (3D). In 3D the size field is interpolated by inverse-distance weighting. |
-| Topology | Compliance (one or several load cases), stress (BESO, weighted with compliance) and fundamental frequency (SIMP-OC) objectives, each with one volume constraint. Hard stress constraints and several simultaneous constraints need a general optimizer (MMA-type); this is left open for licensing reasons. Stress and frequency objectives are 2D-tested only and are not combined with adaptive refinement. |
+| Topology | OC and BESO: compliance (one or several load cases), stress (BESO, weighted with compliance) and fundamental frequency objectives with one volume constraint. IPOPT/SLSQP (optional): any objective with several volume, compliance, stress and frequency constraints (section 3.10), at a higher computational cost. Stress and frequency responses are 2D-tested only and are not combined with adaptive refinement. |
 | Frequency | OC heuristic with a step safeguard: ω1 oscillates at high projection sharpness (section 3.7). |
 | RBF shape | Adjoint gradients with semi-analytic element derivatives; the hole parametrization is polar (star-shaped holes). |
 | Sizing | Trusses and plane frames (rectangular or circular solid sections; Euler–Bernoulli, no buckling or second-order effects). |
@@ -296,8 +330,8 @@ One JSON project file describes the whole chain: geometry → mesh → material 
 ## 7. Reproduction
 
 ```bash
-pip install -e ".[dev,mcp]" && pytest -q      # 86 tests
-osop bench run -o docs/benchmarks             # 18 benchmarks + figures
+pip install -e ".[dev,mcp,ipopt]" && pytest -q      # all tests
+osop bench run -o docs/benchmarks             # 21 benchmarks + figures
 python examples/make_figures.py               # CAD/mesh and FEM figures
 ```
 

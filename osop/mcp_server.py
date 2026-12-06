@@ -170,7 +170,11 @@ def list_capabilities() -> dict:
                         "'objective': 'compliance' (default); 'stress' (BESO, weighted compliance and "
                         "p-norm von Mises with adjoint sensitivities; keys stress_weight, pnorm, q); "
                         "'frequency' (SIMP, maximize the fundamental eigenfrequency; needs material.rho; "
-                        "keys n_modes, move, eta_oc, point_masses [{set or at, mass}])",
+                        "keys n_modes, move, eta_oc, point_masses [{set or at, mass}]). "
+                        "method 'ipopt' (needs cyipopt) or 'slsqp' (small meshes): gradient-based SIMP with "
+                        "objective 'compliance' | 'volume' | 'stress' | 'frequency' and a list of constraints "
+                        "[{type: volume | compliance | stress | frequency, limit}] (e.g. minimum compliance with "
+                        "a hard von Mises limit); keys rmin, projection, beta_max, outer, inner_iter, move",
             "shape_rbf": "RBF morphing of a hole boundary at constant area; keys hole, n_ctrl, max_iter, "
                          "gradient ('adjoint' default, or 'fd')",
             "sizing": "minimum-weight truss sizing; keys stress_limit, disp_limit, A_min, A_max",

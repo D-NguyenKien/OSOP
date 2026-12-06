@@ -28,8 +28,24 @@ Optional extras:
 | `dev` | `pip install -e ".[dev]"` | pytest, to run the test suite |
 | `mcp` | `pip install -e ".[mcp]"` | the MCP server for AI agents ([guide](ai-agents-mcp.md)) |
 | `docs` | `pip install -e ".[docs]"` | MkDocs, to build this documentation |
+| `ipopt` | `pip install -e ".[ipopt]"` | cyipopt, the Python interface of the IPOPT optimizer, for gradient-based topology optimization with several constraints (`method: "ipopt"`) |
 
 Several extras can be combined, e.g. `pip install -e ".[dev,mcp]"`.
+
+### IPOPT (optional)
+
+[IPOPT](https://github.com/coin-or/Ipopt) is an open-source interior-point optimizer of the COIN-OR project (Eclipse Public License 2.0). OSOP calls it through `cyipopt`; no IPOPT code is part of OSOP, which stays under the MIT License. The `ipopt` extra needs the Ipopt library first:
+
+```bash
+# Ubuntu / Debian
+sudo apt install coinor-libipopt-dev liblapack-dev libblas-dev pkg-config
+pip install -e ".[ipopt]"
+
+# any platform with conda (Windows, macOS, Linux): prebuilt Ipopt and cyipopt
+conda install -c conda-forge cyipopt
+```
+
+Check with `python -c "from osop.opt.gradient import ipopt_available; print(ipopt_available())"`. Without IPOPT, `method: "slsqp"` (SciPy) solves the same problems for small meshes (up to about 2000 elements).
 
 ## 3. System libraries for Gmsh (Linux only)
 

@@ -13,7 +13,7 @@
   "name": "opt_multiload_symmetry",
   "group": "OPT",
   "description": "Two symmetric load cases (upward and downward tip load on a cantilever 2 x 1): the weighted-compliance SIMP design must be symmetric about the mid-plane, while a single load case is not; weighted-compliance sensitivities against finite differences.",
-  "runtime_s": 35.385,
+  "runtime_s": 35.961,
   "provenance": {
     "osop_version": "0.5.0",
     "software_author": "D. Nguyen Kien",
@@ -24,11 +24,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T11:57:28",
+    "timestamp": "2026-12-06T13:46:58",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "5135902"
+    "git_commit": "88b52bb"
   }
 }

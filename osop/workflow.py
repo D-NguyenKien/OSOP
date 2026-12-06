@@ -210,13 +210,31 @@ BESO_KEYS = ("volfrac", "er", "ar_max", "rmin", "penal", "xmin", "tau", "max_ite
 STRESS_KEYS = BESO_KEYS + ("pnorm", "q", "stress_weight", "jump_tol")
 FREQUENCY_KEYS = ("volfrac", "penal", "rmin", "move", "eta_oc", "max_iter", "tol", "ftol", "n_modes",
                   "mode_tol", "projection", "beta", "beta_max", "beta_interval", "eta", "aggregate", "drop_tol")
-TOPOLOGY_METHODS = ("simp", "beso")
+TOPOLOGY_METHODS = ("simp", "beso", "ipopt", "slsqp")
+NLP_METHODS = ("ipopt", "slsqp")
 TOPOLOGY_OBJECTIVES = ("compliance", "stress", "frequency")
+NLP_OBJECTIVES = ("compliance", "volume", "stress", "frequency")
+NLP_KEYS = ("objective", "constraints", "penal", "rmin", "projection", "beta", "beta_max", "eta", "pnorm", "q",
+            "n_modes", "outer", "inner_iter", "tol", "outer_tol", "scale", "x0")
 ANALYSIS_TYPES = ("static", "modal")
 
 
+def _nlp_options(opt: dict, method: str):
+    """NLPOptions of a gradient-based (IPOPT/SLSQP) topology optimization. ``volfrac`` is a
+    shortcut for a volume constraint."""
+    from .opt.gradient import NLPOptions
+    kw = {k: opt[k] for k in NLP_KEYS if k in opt}
+    cons = [dict(c) for c in kw.get("constraints", [])]
+    if "volfrac" in opt and not any(c.get("type") == "volume" for c in cons):
+        cons.append({"type": "volume", "limit": opt["volfrac"]})
+    kw["constraints"] = cons
+    kw.setdefault("objective", "compliance")
+    return NLPOptions(solver=method, **kw)
+
+
 def _topology_kind(opt: dict) -> tuple[str, str]:
-    """(objective, method) of a topology optimization; stress uses BESO, frequency SIMP."""
+    """(objective, method) of a topology optimization; stress uses BESO, frequency SIMP,
+    unless a gradient-based method (ipopt, slsqp) is chosen."""
     obj = opt.get("objective", "compliance")
     default = {"stress": "beso"}.get(obj, "simp")
     return obj, opt.get("method", default)
@@ -283,7 +301,26 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
     if opt is not None and opt.get("type") == "topology":
         objective, method = _topology_kind(opt)
         try:
-            if objective not in TOPOLOGY_OBJECTIVES:
+            if method in NLP_METHODS:
+                from .opt.gradient import ipopt_available
+                no = _nlp_options(opt, method)
+                kinds = {no.objective} | {c["type"] for c in no.constraints}
+                if method == "ipopt" and not ipopt_available():
+                    errors.append("method 'ipopt' needs IPOPT: install the Ipopt library and 'pip install cyipopt' "
+                                  "(see the documentation), or use method 'slsqp' for small problems")
+                if "frequency" in kinds and float(project.get("material", {}).get("rho", 0.0)) <= 0:
+                    errors.append("frequency responses need a positive material density rho")
+                if "frequency" in kinds and project.get("load_cases"):
+                    errors.append("frequency responses use the boundary conditions only: remove 'load_cases'")
+                if kinds & {"compliance", "stress"} and not _all_loads(project):
+                    errors.append("compliance and stress responses need loads")
+                if "adaptive" in opt:
+                    errors.append("adaptive remeshing is available with method 'simp' only")
+                unknown = set(opt) - set(NLP_KEYS) - {"type", "method", "volfrac", "passive_solid", "passive_void",
+                                                       "point_masses"}
+                for k in sorted(unknown):
+                    warnings.append(f"option '{k}' is not used by method '{method}'")
+            elif objective not in TOPOLOGY_OBJECTIVES:
                 errors.append(f"optimization.objective must be one of {TOPOLOGY_OBJECTIVES}")
             elif objective == "stress":
                 from .opt.stress import StressOptions
@@ -434,6 +471,28 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
         pf = _passive_fn(opt)
         objective, method = _topology_kind(opt)
         weights = load_case_weights(project)
+        if method in NLP_METHODS:
+            from .opt.gradient import run_nlp_topology
+            no = _nlp_options(opt, method)
+            cons = ", ".join(f"{c['type']} <= {c['limit']}" if c["type"] != "frequency" else
+                             f"frequency >= {c['limit']}" for c in no.constraints)
+            step(f"gradient-based topology optimisation ({method.upper()}): {no.objective} subject to {cons}")
+            s, v = pf(mesh)
+            prob = TopologyProblem(mesh, mat, lcf(mesh), s, v, None if no.objective == "frequency" else weights)
+            r = run_nlp_topology(prob, no, point_masses=_point_masses(opt.get("point_masses"), mesh))
+            results.update({"objective": no.objective, "objective_value": r.objective_value,
+                            "constraints": r.constraints, "feasible": r.feasible, **r.responses,
+                            "volume_fraction": r.responses["volume_fraction"], "iterations":
+                            sum(1 for h in r.history if "iter" in h), "converged": r.converged,
+                            "grayness": r.grayness, "solver_messages": r.messages, "history": r.history})
+            fm = r.mesh
+            summary["final_mesh"] = fm.summary()
+            title = f"{no.objective} {r.objective_value:.4g}, V = {r.responses['volume_fraction']:.3f}"
+            io.write_vtu(os.path.join(outdir, "results.vtu"), fm, cell_data={"density": r.xphys,
+                                                                             "design_variable": r.x})
+            if fm.dim == 2:
+                viz.save(viz.plot_density(fm, r.xphys, title=title), os.path.join(outdir, "design.png"))
+            return _finish(project, outdir, summary, results, log, t0, step)
         if objective == "stress":
             from .opt.stress import StressOptions, run_stress_beso
             step("stress-based topology optimisation (BESO, p-norm von Mises, adjoint)")

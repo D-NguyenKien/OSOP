@@ -106,9 +106,10 @@ class StressModel:
     """Relaxed element stresses, their p-norm and its adjoint sensitivity for a design x
     with stiffness scale x^penal."""
 
-    def __init__(self, problem: TopologyProblem, penal: float = 3.0, q: float = 0.5, pnorm: float = 8.0):
+    def __init__(self, problem: TopologyProblem, penal: float = 3.0, q: float = 0.5, pnorm: float = 8.0,
+                 Emin: float = 0.0):
         mesh, mat = problem.mesh, problem.material
-        self.penal, self.q, self.pnorm = penal, q, pnorm
+        self.penal, self.q, self.pnorm, self.Emin = penal, q, pnorm, Emin
         self.asm = Assembler(mesh, mat)
         self.loads = LoadStates(problem)
         B, _ = element_B(mesh, points="centroid")
@@ -119,13 +120,18 @@ class StressModel:
         """Returns a dict with compliance, displacements, von Mises (unrelaxed), relaxed
         stresses, p-norms (one per load case), their weighted sum, its gradient ``grad`` and
         the stiffness part of the gradient per unit stiffness change ``g_k`` = lambda_e^T K0_e u_e.
-        ``mask`` restricts the p-norm to a subset of the elements (e.g. the solid ones)."""
-        p, q, P = self.penal, self.q, self.pnorm
-        K = self.asm.K(x**p)
+        ``grads`` holds the gradient of each load case's p-norm separately.
+        ``mask`` restricts the p-norm to a subset of the elements (e.g. the solid ones).
+        The stiffness scale is Emin + (1 - Emin) x^penal."""
+        p, q, P, Emin = self.penal, self.q, self.pnorm, self.Emin
+        K = self.asm.K(Emin + (1 - Emin) * x**p)
+        xq1 = np.zeros(len(x))                                         # x^(q-1), 0 for void
+        pos = x > 0
+        xq1[pos] = x[pos] ** (q - 1)
         c, us = self.loads.solve(K)
         m = np.ones(len(x), bool) if mask is None else np.asarray(mask, bool)
         out = {"compliance": c, "u": us, "vm": [], "sigma": [], "pn": [], "grad": np.zeros(len(x)),
-               "g_k": np.zeros(len(x))}
+               "g_k": np.zeros(len(x)), "grads": []}
         for (w, _, fixed, _), u in zip(self.loads.cases, us):
             ue = u[self.asm.edofs]
             s0 = np.einsum("esj,ej->es", self.S, ue)
@@ -139,14 +145,16 @@ class StressModel:
             if not gradient:
                 continue
             dpn_ds = (sig / pn) ** (P - 1)                                 # dPN/dsigma_e
-            dexp = dpn_ds * q * x ** (q - 1) * vm0                         # through the relaxation
+            dexp = dpn_ds * q * xq1 * vm0                                  # through the relaxation
             wgt = dpn_ds * x**q / vm0
             ge = np.einsum("e,es,st,etj->ej", wgt, s0, self.V, self.S)     # dPN/du_e
             rhs = np.zeros(len(u))
             np.add.at(rhs, self.asm.edofs, ge)
             lam = solve_system(K, rhs, fixed, np.zeros(len(fixed)))        # adjoint
             gk = np.einsum("ei,eij,ej->e", lam[self.asm.edofs], self.asm.Ke0, ue)
-            out["grad"] += w * (dexp - p * x ** (p - 1) * gk)
+            gcase = dexp - p * (1 - Emin) * x ** (p - 1) * gk
+            out["grads"].append(gcase)
+            out["grad"] += w * gcase
             out["g_k"] += w * gk
         out["objective"] = float(sum(w * pn for (w, *_), pn in zip(self.loads.cases, out["pn"])))
         return out

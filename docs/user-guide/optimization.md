@@ -7,6 +7,7 @@ OSOP has four structural optimization methods. They share the same FEM core and 
 | **Topology** (`topology`) | element densities | minimum (weighted) compliance / volume fraction | SIMP + density filter (+ Heaviside projection) with Optimality Criteria, or BESO (soft-kill) |
 | **Topology, stress** (`objective: stress`) | element densities | weighted compliance + p-norm von Mises / volume fraction | BESO with adjoint stress sensitivities |
 | **Topology, frequency** (`objective: frequency`) | element densities | maximum fundamental eigenfrequency / volume fraction | SIMP + damped OC, repeated-eigenvalue aware |
+| **Topology, gradient-based** (`method: ipopt` or `slsqp`) | element densities | compliance, volume, stress or frequency / any combination of volume, compliance, stress and frequency constraints | SIMP + IPOPT (interior point) or SLSQP, adjoint sensitivities |
 | **Shape** (`shape_rbf`) | radial offsets of control points on a boundary | minimum p-norm of von Mises stress / constant area | RBF mesh morphing + SLSQP with adjoint gradients |
 | **Truss sizing** (`sizing`) | bar cross-section areas | minimum weight / stress and displacement limits | SLSQP with analytic sensitivities |
 | **Frame sizing** (`frame_sizing`) | member section sizes | minimum weight / stress and displacement limits | SLSQP with analytic sensitivities |
@@ -138,6 +139,58 @@ For the clamped–clamped beam (80 × 10 elements) the fundamental frequency ris
 !!! warning "Limitations"
     Frequency optimization with OC is a heuristic: \(\omega_1\) is not monotone over the iterations, and the result depends on the filter radius and the projection schedule. Use `rmin` of 3 elements or more and check `history` (`frequency`, `multiplicity`, `rejected`). On coarse meshes, thin members of quad4 elements are too stiff in bending, which overestimates \(\omega_1\). Adaptive refinement, load cases and 3D runs are not tested for this objective.
 
+## Gradient-based topology optimization (IPOPT)
+
+Optimality Criteria and BESO handle one volume constraint. With `"method": "ipopt"` the SIMP problem
+
+$$
+\min_x f(x) \quad \text{s.t.} \quad g_j(x) \le 0, \quad 0 \le x_e \le 1
+$$
+
+is solved by [IPOPT](https://github.com/coin-or/Ipopt), an open-source interior-point optimizer (with a limited-memory quasi-Newton Hessian), so any objective can be combined with several constraints. IPOPT is an optional dependency, see [Installation](../installation.md#ipopt-optional). `"method": "slsqp"` uses SciPy's SLSQP instead, which is only practical for small meshes (dense matrices).
+
+| Response | As objective | As constraint `{"type": ..., "limit": L}` |
+|---|---|---|
+| `volume` | volume fraction | \(V \le L\) |
+| `compliance` | weighted compliance of the load cases | \(c \le L\) |
+| `stress` | p-norm of the von Mises stress | \(\max \sigma_{vM} \le L\), for each load case |
+| `frequency` | maximum \(\omega_1\) (bound formulation) | \(f_1 \ge L\) (Hz with consistent units) |
+
+```json
+"optimization": {"type": "topology", "method": "ipopt", "objective": "compliance",
+                 "constraints": [{"type": "volume", "limit": 0.5}, {"type": "stress", "limit": 60}],
+                 "rmin": 5.0, "projection": true, "beta_max": 8, "passive_solid": ["pad"]}
+```
+
+`volfrac` is a shortcut for a volume constraint.
+
+**How it works:**
+- **Sensitivities:** all responses have analytic adjoint sensitivities, chained through the density filter and the projection. `nlp_gradient_check` compares them with finite differences; the benchmarks require < 1e-4.
+- **Stress constraint:** it uses the qp-relaxed element stresses (\(q\) = 0.5) and their p-norm (\(P\) = 8) with the adaptive normalisation of Le et al. (2010): after each outer loop, the factor \(c = \max\sigma / PN\) is updated, so the constraint converges to the true maximum.
+  - The reported `max_von_mises` is the relaxed centroid stress.
+  - The constraint counts as satisfied within 5%, because the p-norm is a smooth estimate.
+- **Frequency objective:** it uses the bound formulation of Du & Olhoff (2007). An extra variable \(\beta\) is maximized with \(\beta \le \lambda_i/\lambda_0\) for all computed eigenvalues (`n_modes`), so repeated eigenvalues and mode switching need no special treatment. The volume constraint is an **equality** here: with the Du–Olhoff mass interpolation, low densities have a better stiffness-to-mass ratio than solid material, and an inequality would let the optimizer remove mass instead of placing it.
+- **Outer loops:** the run is split into `outer` loops of at most `inner_iter` IPOPT iterations, warm-started from the previous one (multipliers kept). Between loops, the projection sharpness doubles up to `beta_max` and the stress normalisation is updated.
+- **Move limits:** with the `volume` and `frequency` objectives, a move limit `move` on the densities per outer loop (0.2 and 0.1 by default) keeps the interior-point steps from cutting load paths or jumping across eigenvalue crossings.
+- **Scaling:** every function is scaled automatically so that its largest density derivative at the initial design is 1. Without this, IPOPT stalled on the frequency problem, where the derivatives are of order 1/(number of elements).
+
+Results on the [Benchmark Hub](../benchmarks.md):
+
+| Benchmark | IPOPT | Reference |
+|---|---|---|
+| MBB beam, minimum compliance | c = 209.4 (163 iterations) | SIMP-OC: 210.9 |
+| L-bracket, min. compliance, V ≤ 0.5 and max vM ≤ 60 | max vM 82.5 → **61.6**; compliance +2.2% | same problem without stress constraint |
+| L-bracket, min. volume, max vM ≤ 60 | V = **0.428** | — |
+| Clamped beam, max ω1, V = 0.5 | ω1 = **373.5** | SIMP-OC: 359.2 |
+
+![IPOPT stress constraints, L-bracket](../benchmarks/ipopt_stress_lbracket.png)
+
+!!! warning "Limitations"
+    - IPOPT with a quasi-Newton Hessian needs several hundred iterations; each iteration costs one FE solve, plus one adjoint per stress constraint, or one eigen-solution. The full stress benchmark (4328 elements, three runs) takes about 5 minutes.
+    - The runs usually stop at the iteration limit, not on IPOPT's convergence test, and `converged` is then false. The designs are feasible but not certified optimal.
+    - Designs can stay partly grey (grayness 0.08–0.38 in the benchmarks), most of all with the frequency objective.
+    - Stress constraints are 2D-tested only, and are not combined with adaptive refinement.
+
 ## Shape optimization (RBF morphing)
 
 The moving boundary (the node set `hole`) is described in polar form, \(r(\theta) = r_0(\theta) + \delta(\theta)\). \(\delta\) interpolates `n_ctrl` control values with a smooth spline.
@@ -200,6 +253,7 @@ from osop.opt.sizing import TrussSizingProblem, solve_sizing
 from osop.opt.stress import StressOptions, run_stress_beso
 from osop.opt.frequency import FrequencyOptions, run_frequency
 from osop.opt.frame_sizing import FrameSizingProblem, solve_frame_sizing
+from osop.opt.gradient import NLPOptions, run_nlp_topology, nlp_gradient_check, ipopt_available
 ```
 
 Several load cases: pass a list of `LoadCase` (and optional `weights`) to `TopologyProblem`.

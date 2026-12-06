@@ -1,0 +1,494 @@
+# Copyright (c) 2026 D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
+"""Gradient-based topology optimization with a general nonlinear programming solver.
+
+The density-based (SIMP) problem
+
+    minimise    f(x)
+    subject to  g_j(x) <= 0,   j = 1..m,   0 <= x_e <= 1,
+
+is handed to IPOPT (interior point, Wachter & Biegler 2006, through cyipopt) with
+limited-memory quasi-Newton Hessians, or to SciPy's SLSQP for small problems. Unlike the
+Optimality Criteria and BESO, this allows any combination of objective and constraints,
+including hard (local) stress constraints and the bound formulation of eigenvalue problems.
+
+Responses (all with analytic adjoint sensitivities, chained through the density filter and
+the optional Heaviside projection):
+
+==============  ==========================================  =================================
+name            objective                                   constraint {"type", "limit"}
+==============  ==========================================  =================================
+``volume``      volume fraction                             V / limit - 1 <= 0
+``compliance``  weighted compliance c / c0                  c / limit - 1 <= 0
+``stress``      p-norm von Mises stress                     c_n PN_k / limit - 1 <= 0 (each case)
+``frequency``   max beta, beta <= lambda_i / lambda_0       1 - lambda_i / lambda_lim <= 0
+==============  ==========================================  =================================
+
+Stress: qp-relaxed centroid von Mises stresses sigma_e = x_e^q sqrt(s_e^T V s_e) of all
+elements, aggregated by the p-norm PN (osop.opt.stress.StressModel). The p-norm differs from
+the maximum, so the constraint uses the adaptive normalisation of Le et al. (2010):
+c_n = max(sigma) / PN is updated after every outer loop (damped), which makes the constraint
+converge to max(sigma) <= limit.
+
+Frequency: the bound formulation (Du & Olhoff 2007) maximises an extra variable beta with
+beta <= lambda_i / lambda_0 for all computed eigenvalues, so repeated eigenvalues and mode
+switching are handled without non-differentiability. A frequency constraint (limit in Hz,
+consistent units) requires every computed eigenvalue to stay above (2 pi f)^2.
+
+The run is split into ``outer`` loops of at most ``inner_iter`` solver iterations, each
+warm-started from the previous design: the projection sharpness is doubled (continuation)
+and the stress normalisation updated between them.
+
+IPOPT is an optional dependency (Eclipse Public License 2.0, COIN-OR); install it with
+``pip install cyipopt`` after installing the Ipopt library (e.g. ``apt install
+coinor-libipopt-dev liblapack-dev libblas-dev`` or ``conda install -c conda-forge cyipopt``).
+OSOP only calls it; no IPOPT code is part of OSOP.
+
+References: A. Wachter, L.T. Biegler, Math. Program. 106 (2006) 25-57; C. Le, J. Norato,
+T. Bruns, C. Ha, D. Tortorelli, Struct. Multidisc. Optim. 41 (2010) 605-620; J. Du,
+N. Olhoff, Struct. Multidisc. Optim. 34 (2007) 91-110.
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from ..fem.solver import Assembler
+from .frequency import FrequencyModel
+from .stress import StressModel
+from .topology import DensityMap, LoadStates, SIMPOptions, TopologyProblem
+
+OBJECTIVES = ("compliance", "volume", "stress", "frequency")
+CONSTRAINTS = ("volume", "compliance", "stress", "frequency")
+
+
+def ipopt_available() -> bool:
+    try:
+        import cyipopt  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+@dataclass
+class NLPOptions:
+    objective: str = "compliance"
+    constraints: list = field(default_factory=lambda: [{"type": "volume", "limit": 0.5}])
+    penal: float = 3.0
+    rmin: float = 1.5                # density filter radius (length units)
+    Emin: float = 1e-9
+    projection: bool = False         # Heaviside projection with continuation over the outer loops
+    beta: float = 1.0
+    beta_max: float = 8.0
+    eta: float = 0.5
+    pnorm: float = 8.0               # stress aggregation exponent
+    q: float = 0.5                   # stress relaxation exponent
+    n_modes: int = 4                 # eigenvalues used by the frequency responses
+    outer: int | None = None         # outer loops (default 5; volume objective 8; frequency 20)
+    inner_iter: int | None = None    # solver iterations per outer loop (default 100; volume 60; frequency 30)
+    tol: float = 1e-5                # solver tolerance (scaled problem)
+    scale: float = 1.0               # extra factor on the automatically scaled objective and constraints
+    move: float | None = None        # move limit on the densities per outer loop (default: none;
+                                     # 0.2 for the volume objective, 0.1 for the frequency objective)
+    outer_tol: float = 1e-3          # stop when the mean density change between loops is below this
+    solver: str = "ipopt"            # 'ipopt' or 'slsqp' (dense; small problems only)
+    x0: float | None = None          # initial uniform density (default: volume limit or 0.5)
+    verbose: bool = False
+
+    def __post_init__(self):
+        if self.objective not in OBJECTIVES:
+            raise ValueError(f"objective must be one of {OBJECTIVES}")
+        # the bound formulation needs short outer loops with a trust region: eigenvalues
+        # switch order and a long interior-point run drifts far from feasibility
+        # Minimum volume drives densities to zero, where a large step can cut a load path that
+        # the stress constraint then cannot restore: it also works in shorter loops with a move limit.
+        freq, vol = self.objective == "frequency", self.objective == "volume"
+        if self.outer is None:
+            self.outer = 20 if freq else 8 if vol else 5
+        if self.inner_iter is None:
+            self.inner_iter = 30 if freq else 60 if vol else 100
+        if self.move is None and (freq or vol):
+            self.move = 0.1 if freq else 0.2
+        if self.move is not None and not 0 < self.move <= 1:
+            raise ValueError("move must be in (0, 1]")
+        if self.solver not in ("ipopt", "slsqp"):
+            raise ValueError("solver must be 'ipopt' or 'slsqp'")
+        types = []
+        for c in self.constraints:
+            if c.get("type") not in CONSTRAINTS:
+                raise ValueError(f"constraint type must be one of {CONSTRAINTS}, got {c.get('type')!r}")
+            if not float(c.get("limit", 0)) > 0:
+                raise ValueError(f"constraint {c['type']!r} needs a positive 'limit'")
+            types.append(c["type"])
+        if self.objective in types:
+            raise ValueError(f"'{self.objective}' cannot be both objective and constraint")
+        if self.objective in ("compliance", "stress", "frequency") and "volume" not in types:
+            raise ValueError(f"objective '{self.objective}' needs a volume constraint")
+        if self.objective == "volume" and not types:
+            raise ValueError("objective 'volume' needs at least one constraint (e.g. stress)")
+        if not 0 < self.q < self.penal:
+            raise ValueError("q must satisfy 0 < q < penal")
+
+
+@dataclass
+class NLPResult:
+    mesh: object
+    x: np.ndarray
+    xphys: np.ndarray
+    objective: str
+    objective_value: float           # unscaled value (frequency: omega_1 in rad per time unit)
+    responses: dict                  # volume_fraction, compliance, max_von_mises, frequencies, ...
+    constraints: list                # [{type, limit, value, satisfied}]
+    history: list
+    converged: bool
+    messages: list
+    runtime_s: float
+
+    @property
+    def grayness(self) -> float:
+        return float(np.mean(4 * self.xphys * (1 - self.xphys)))
+
+    @property
+    def feasible(self) -> bool:
+        return all(c["satisfied"] for c in self.constraints)
+
+
+class _Responses:
+    """All responses and their gradients with respect to the design vector z (= x, plus the
+    bound variable beta for the frequency objective), cached per design."""
+
+    def __init__(self, problem: TopologyProblem, opts: NLPOptions, point_masses=None):
+        self.problem, self.opts = problem, opts
+        mesh = problem.mesh
+        self.ne = mesh.n_elements
+        self.v = mesh.measures()
+        self.Vtot = self.v.sum()
+        self.dmap = DensityMap(mesh, SIMPOptions(rmin=opts.rmin, projection=opts.projection, beta=opts.beta,
+                                                 beta_max=opts.beta_max, eta=opts.eta),
+                               problem.passive_solid, problem.passive_void)
+        kinds = {opts.objective} | {c["type"] for c in opts.constraints}
+        self.need_stress = "stress" in kinds
+        self.need_static = bool(kinds & {"compliance", "stress"})
+        self.need_eigen = "frequency" in kinds
+        if self.need_stress:
+            self.smodel = StressModel(problem, opts.penal, opts.q, opts.pnorm, Emin=opts.Emin)
+            self.asm, self.loads = self.smodel.asm, self.smodel.loads
+        elif self.need_static:
+            self.asm, self.loads = Assembler(mesh, problem.material), LoadStates(problem)
+        if self.need_eigen:
+            self.fmodel = FrequencyModel(problem, opts.penal, opts.Emin, point_masses)
+        self.bound = opts.objective == "frequency"
+        self.n = self.ne + (1 if self.bound else 0)
+        self.cnorm = None                # stress normalisation per load case
+        self.fscale, self.gscale = None, None
+        self.ref = {}                    # c0, PN0, lambda0 for scaling
+        self._key, self._val = None, None
+        self.n_evals = 0
+
+    # ------------------------------------------------------------------ raw responses
+    def analyse(self, x: np.ndarray) -> dict:
+        o = self.opts
+        xp, dp = self.dmap.physical(x)
+        out = {"xp": xp, "dp": dp, "volume": float(self.v @ xp / self.Vtot), "dvolume": self.v / self.Vtot}
+        if self.need_stress:
+            r = self.smodel.evaluate(xp)
+            ce = self.loads.energy(self.asm.Ke0, self.asm.edofs, r["u"])
+            out.update(compliance=r["compliance"], u=r["u"],
+                       dcompliance=-o.penal * (1 - o.Emin) * xp ** (o.penal - 1) * ce,
+                       pn=r["pn"], dpn=r["grads"], sigma=r["sigma"],
+                       max_von_mises=max(float(s.max()) for s in r["sigma"]))
+        elif self.need_static:
+            c, us = self.loads.solve(self.asm.K(o.Emin + (1 - o.Emin) * xp ** o.penal))
+            ce = self.loads.energy(self.asm.Ke0, self.asm.edofs, us)
+            out.update(compliance=c, u=us, dcompliance=-o.penal * (1 - o.Emin) * xp ** (o.penal - 1) * ce)
+        if self.need_eigen:
+            r, dE, drho = self.fmodel.eigen(xp, o.n_modes)
+            out.update(eigenvalues=r.eigenvalues, frequencies=r.frequencies,
+                       deig=[self.fmodel.sensitivity(r, k, dE, drho) for k in range(len(r.eigenvalues))])
+        self.n_evals += 1
+        return out
+
+    def at(self, z: np.ndarray) -> dict:
+        key = z.tobytes()
+        if key != self._key:
+            self._key, self._val = key, self._scaled(z)
+        return self._val
+
+    # ------------------------------------------------------------------ scaled NLP functions
+    def _scaled(self, z: np.ndarray) -> dict:
+        o, ne = self.opts, self.ne
+        x = z[:ne]
+        a = self.analyse(x)
+        bp = lambda g: self.dmap.backprop(g, a["dp"])                    # noqa: E731
+        ref = self.ref
+        if "c0" not in ref and "compliance" in a:
+            ref["c0"] = a["compliance"]
+        if "pn0" not in ref and "pn" in a:
+            ref["pn0"] = float(max(a["pn"]))
+        if "lam0" not in ref and "eigenvalues" in a:
+            ref["lam0"] = float(a["eigenvalues"][0])
+        if self.need_stress and self.cnorm is None:
+            self.cnorm = np.ones(len(a["pn"]))
+        f, df = 0.0, np.zeros(self.n)
+        if o.objective == "compliance":
+            f, df[:ne] = a["compliance"] / ref["c0"], bp(a["dcompliance"]) / ref["c0"]
+        elif o.objective == "volume":
+            f, df[:ne] = a["volume"], bp(a["dvolume"])
+        elif o.objective == "stress":
+            w = [wk for wk, *_ in self.loads.cases]
+            f = sum(wk * cn * pn for wk, cn, pn in zip(w, self.cnorm, a["pn"])) / ref["pn0"]
+            df[:ne] = bp(sum(wk * cn * g for wk, cn, g in zip(w, self.cnorm, a["dpn"]))) / ref["pn0"]
+        else:                                                                # frequency: max beta
+            f, df[ne] = -z[ne], -1.0
+        g, dg, eq = [], [], []
+        if self.bound:
+            self.opts_modes = a["eigenvalues"]
+            for lam, dl in zip(a["eigenvalues"], a["deig"]):                 # beta - lambda_i / lambda0 <= 0
+                row = np.zeros(self.n)
+                row[:ne], row[ne] = -bp(dl) / ref["lam0"], 1.0
+                g.append(z[ne] - lam / ref["lam0"])
+                dg.append(row)
+                eq.append(False)
+        for c in o.constraints:
+            lim = float(c["limit"])
+            n0 = len(g)
+            if c["type"] == "volume":
+                g.append(a["volume"] / lim - 1.0)
+                dg.append(np.r_[bp(a["dvolume"]) / lim, np.zeros(self.n - ne)])
+            elif c["type"] == "compliance":
+                g.append(a["compliance"] / lim - 1.0)
+                dg.append(np.r_[bp(a["dcompliance"]) / lim, np.zeros(self.n - ne)])
+            elif c["type"] == "stress":
+                for cn, pn, gr in zip(self.cnorm, a["pn"], a["dpn"]):
+                    g.append(cn * pn / lim - 1.0)
+                    dg.append(np.r_[bp(cn * gr) / lim, np.zeros(self.n - ne)])
+            else:                                                            # frequency, Hz
+                lam_lim = (2 * np.pi * lim) ** 2
+                for lam, dl in zip(a["eigenvalues"], a["deig"]):
+                    g.append(1.0 - lam / lam_lim)
+                    dg.append(np.r_[-bp(dl) / lam_lim, np.zeros(self.n - ne)])
+            eq += [self._is_equality(c)] * (len(g) - n0)
+        self.equality = np.array(eq, bool)
+        g, dg = np.array(g), np.array(dg).reshape(len(g), self.n)
+        if self.fscale is None:              # automatic scaling at the initial design (kept fixed)
+            self.fscale, self.gscale = self._auto_scale(df, dg)
+        fs, gs = o.scale * self.fscale, o.scale * self.gscale
+        return {"f": fs * float(f), "df": fs * df, "g": gs * g, "dg": gs[:, None] * dg, "a": a}
+
+    def _is_equality(self, c: dict) -> bool:
+        """Volume constraints of the frequency objective are equalities by default: with the
+        Du-Olhoff mass interpolation, low densities have a higher stiffness-to-mass ratio than
+        solid material, and an inequality lets the optimizer remove mass instead of placing it."""
+        default = c["type"] == "volume" and self.opts.objective == "frequency"
+        return bool(c.get("equality", default))
+
+    def _auto_scale(self, df, dg):
+        """Scale every function so that its largest derivative with respect to the densities
+        is one. The eigenvalue bounds of the frequency objective share one factor, which also
+        scales the objective (-beta)."""
+        ne = self.ne
+        tiny = 1e-30
+        gs = np.array([1.0 / max(np.abs(row[:ne]).max(), tiny) for row in dg]) if len(dg) else np.zeros(0)
+        if self.bound:
+            nb = len(self.opts_modes)
+            common = gs[:nb].min()
+            gs[:nb] = common
+            return common, gs
+        return 1.0 / max(np.abs(df[:ne]).max(), tiny), gs
+
+
+class _IpoptAdapter:
+    def __init__(self, resp: _Responses, history: list, outer: int):
+        self.r, self.history, self.outer = resp, history, outer
+
+    def objective(self, z):
+        return self.r.at(z)["f"]
+
+    def gradient(self, z):
+        return self.r.at(z)["df"]
+
+    def constraints(self, z):
+        return self.r.at(z)["g"]
+
+    def jacobian(self, z):
+        return self.r.at(z)["dg"].ravel()
+
+    def intermediate(self, alg_mod, iter_count, obj_value, inf_pr, inf_du, mu, d_norm, regularization_size,
+                     alpha_du, alpha_pr, ls_trials):
+        self.history.append({"outer": self.outer, "iter": int(iter_count), "objective": float(obj_value),
+                             "infeasibility": float(inf_pr), "dual_infeasibility": float(inf_du)})
+        return True
+
+
+def _solve_ipopt(resp, z0, lb, ub, opts, history, outer, warm=None):
+    import cyipopt
+    m = len(resp.at(z0)["g"])
+    cl = np.where(resp.equality, 0.0, -1e20)
+    nlp = cyipopt.Problem(n=resp.n, m=m, problem_obj=_IpoptAdapter(resp, history, outer), lb=lb, ub=ub,
+                          cl=cl, cu=np.zeros(m))
+    for k, val in (("hessian_approximation", "limited-memory"), ("limited_memory_max_history", 10),
+                   ("max_iter", opts.inner_iter), ("tol", opts.tol), ("acceptable_tol", 10 * opts.tol),
+                   ("mu_strategy", "adaptive"), ("print_level", 5 if opts.verbose else 0), ("sb", "yes"),
+                   ("bound_relax_factor", 0.0), ("nlp_scaling_method", "none")):
+        nlp.add_option(k, val)
+    if warm is not None:
+        # continue from the previous outer loop: keep the multipliers and a small barrier
+        # parameter instead of pushing the (nearly 0/1) design back into the interior
+        for k, val in (("warm_start_init_point", "yes"), ("mu_init", 1e-5), ("warm_start_bound_push", 1e-9),
+                       ("warm_start_bound_frac", 1e-9), ("warm_start_slack_bound_push", 1e-9),
+                       ("warm_start_slack_bound_frac", 1e-9), ("warm_start_mult_bound_push", 1e-9)):
+            nlp.add_option(k, val)
+        z, info = nlp.solve(z0, lagrange=warm["mult_g"], zl=warm["mult_x_L"], zu=warm["mult_x_U"])
+    else:
+        z, info = nlp.solve(z0)
+    msg = info["status_msg"]
+    _solve_ipopt.last_info = info
+    return np.clip(z, lb, ub), (msg.decode() if isinstance(msg, bytes) else str(msg)), info["status"] in (0, 1)
+
+
+def _solve_slsqp(resp, z0, lb, ub, opts, history, outer, warm=None):
+    from scipy.optimize import minimize
+
+    def cb(z):
+        e = resp.at(z)
+        history.append({"outer": outer, "iter": len(history), "objective": e["f"],
+                        "infeasibility": float(max(0.0, e["g"].max(initial=0.0)))})
+
+    resp.at(z0)
+    eq, ineq = resp.equality, ~resp.equality
+    cons = [{"type": "ineq", "fun": lambda z: -resp.at(z)["g"][ineq], "jac": lambda z: -resp.at(z)["dg"][ineq]}]
+    if eq.any():
+        cons.append({"type": "eq", "fun": lambda z: resp.at(z)["g"][eq], "jac": lambda z: resp.at(z)["dg"][eq]})
+    res = minimize(lambda z: resp.at(z)["f"], z0, jac=lambda z: resp.at(z)["df"], method="SLSQP",
+                   bounds=list(zip(lb, ub)), constraints=cons,
+                   options={"maxiter": opts.inner_iter, "ftol": opts.tol}, callback=cb)
+    return np.clip(res.x, lb, ub), str(res.message), bool(res.success)
+
+
+def run_nlp_topology(problem: TopologyProblem, opts: NLPOptions, point_masses=None) -> NLPResult:
+    """Density-based topology optimization with IPOPT (or SLSQP): any objective of OBJECTIVES
+    with any combination of CONSTRAINTS. See the module docstring."""
+    if opts.solver == "ipopt" and not ipopt_available():
+        raise ImportError("IPOPT is not installed: install the Ipopt library and 'pip install cyipopt' "
+                          "(see the documentation), or use solver='slsqp' for small problems")
+    t0 = time.perf_counter()
+    resp = _Responses(problem, opts, point_masses)
+    ne = resp.ne
+    vol_lim = next((float(c["limit"]) for c in opts.constraints if c["type"] == "volume"), None)
+    x = np.full(ne, opts.x0 if opts.x0 is not None else (vol_lim if vol_lim is not None else 0.5))
+    x[resp.dmap.solid], x[resp.dmap.void] = 1.0, 0.0
+    lb, ub = np.zeros(resp.n), np.ones(resp.n)
+    if resp.bound:
+        a = resp.analyse(x)
+        resp.ref["lam0"] = float(a["eigenvalues"][0])
+        z = np.r_[x, 0.9]                                                    # beta / lambda0
+        ub[ne] = 1e3
+    else:
+        z = x
+    history, messages, converged = [], [], False
+    solve = _solve_ipopt if opts.solver == "ipopt" else _solve_slsqp
+    warm = None
+    for k in range(opts.outer):
+        z_old = z.copy()
+        resp._key = None                                                     # options changed: re-evaluate
+        lo, hi = lb.copy(), ub.copy()
+        if opts.move is not None:                                            # trust region on the densities
+            lo[:ne] = np.maximum(0.0, z[:ne] - opts.move)
+            hi[:ne] = np.minimum(1.0, z[:ne] + opts.move)
+        if resp.bound:                                                       # feasible start for beta
+            lam = resp.analyse(z[:ne])["eigenvalues"]
+            z[ne] = 0.999 * lam.min() / resp.ref["lam0"]
+            if opts.move is not None:
+                warm = None                                                  # the bounds changed
+        z, msg, ok = solve(resp, z, lo, hi, opts, history, k, warm)
+        if opts.solver == "ipopt":
+            warm = _solve_ipopt.last_info
+        messages.append(msg)
+        change = float(np.abs(resp.dmap.physical(z[:ne])[0] - resp.dmap.physical(z_old[:ne])[0]).mean())
+        info = {"outer": k, "message": msg, "change": change}
+        if resp.dmap.beta is not None:
+            info["beta"] = resp.dmap.beta
+        if resp.need_stress:                                                 # adaptive normalisation
+            a = resp.analyse(z[:ne])
+            new = np.array([s.max() / pn for s, pn in zip(a["sigma"], a["pn"])])
+            info["stress_normalisation"] = new.tolist()
+            cn_change = float(np.abs(new / resp.cnorm - 1).max())
+            resp.cnorm = new if k == 0 else 0.5 * (resp.cnorm + new)
+        else:
+            cn_change = 0.0
+        if opts.verbose:
+            print(f"outer {k}: {msg}; change {change:.4f}")
+        history.append({"outer_summary": info})
+        final_beta = resp.dmap.beta is None or resp.dmap.beta >= opts.beta_max
+        if ok and final_beta and change < opts.outer_tol and cn_change < 1e-2 and k >= 1:
+            converged = True
+            break
+        if resp.dmap.beta is not None and not final_beta:
+            resp.dmap.beta = min(2 * resp.dmap.beta, opts.beta_max)
+    # final report
+    x = z[:ne]
+    e = resp._scaled(z)
+    a = e["a"]
+    rsp = {"volume_fraction": a["volume"]}
+    for key in ("compliance", "max_von_mises"):
+        if key in a:
+            rsp[key] = float(a[key])
+    if "pn" in a:
+        rsp["pnorm_stress"] = [float(p) for p in a["pn"]]
+    if "frequencies" in a:
+        rsp["frequencies"] = a["frequencies"].tolist()
+    if opts.objective == "compliance":
+        val = rsp["compliance"]
+    elif opts.objective == "volume":
+        val = rsp["volume_fraction"]
+    elif opts.objective == "stress":
+        val = rsp["max_von_mises"]
+    else:
+        val = float(np.sqrt(a["eigenvalues"][0]))
+    cons = []
+    for c in opts.constraints:
+        lim = float(c["limit"])
+        if c["type"] == "volume":
+            value = rsp["volume_fraction"]
+            sat = value <= lim * (1 + 1e-3) and (not resp._is_equality(c) or value >= lim * (1 - 1e-3))
+        elif c["type"] == "compliance":
+            value = rsp["compliance"]
+            sat = value <= lim * (1 + 1e-3)
+        elif c["type"] == "stress":
+            value = rsp["max_von_mises"]
+            sat = value <= lim * (1 + 0.05)          # the p-norm is a smooth estimate of the maximum
+        else:
+            value = float(a["frequencies"][0])
+            sat = value >= lim * (1 - 1e-3)
+        cons.append({"type": c["type"], "limit": lim, "value": float(value), "satisfied": bool(sat)})
+    return NLPResult(mesh=problem.mesh, x=x, xphys=a["xp"], objective=opts.objective, objective_value=float(val),
+                     responses=rsp, constraints=cons, history=history, converged=converged, messages=messages,
+                     runtime_s=time.perf_counter() - t0)
+
+
+def nlp_gradient_check(problem: TopologyProblem, opts: NLPOptions, x: np.ndarray, n_checks: int = 5,
+                       h: float = 1e-6, seed: int = 0, point_masses=None) -> float:
+    """Largest relative error of the scaled objective and constraint gradients against central
+    finite differences at the design x (verification)."""
+    resp = _Responses(problem, opts, point_masses)
+    z = np.r_[x, 0.5] if resp.bound else np.asarray(x, float)
+    if resp.bound:
+        resp.ref["lam0"] = float(resp.analyse(x)["eigenvalues"][0])
+    e = resp._scaled(z)
+    rng = np.random.default_rng(seed)
+    free = np.setdiff1d(np.arange(resp.ne), np.r_[resp.dmap.solid, resp.dmap.void])
+    err = 0.0
+    for i in rng.choice(free, n_checks, replace=False):
+        d = np.zeros_like(z)
+        d[i] = h
+        ep, em = resp._scaled(z + d), resp._scaled(z - d)
+        fd_f = (ep["f"] - em["f"]) / (2 * h)
+        fd_g = (ep["g"] - em["g"]) / (2 * h)
+        err = max(err, abs(fd_f - e["df"][i]) / max(np.abs(e["df"]).max(), 1e-30))
+        for j in range(len(fd_g)):
+            err = max(err, abs(fd_g[j] - e["dg"][j, i]) / max(np.abs(e["dg"][j]).max(), 1e-30))
+    return float(err)
+
+
+__all__ = ["NLPOptions", "NLPResult", "run_nlp_topology", "nlp_gradient_check", "ipopt_available"]

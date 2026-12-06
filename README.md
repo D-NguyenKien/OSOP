@@ -18,7 +18,7 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
 | **Affiliation** | School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam |
 | **Email** | d.nguyenkien@haui.edu.vn or nkdung@hotmail.com |
 | **ORCID** | [0000-0002-6406-1158](https://orcid.org/0000-0002-6406-1158) |
-| **Version** | 0.5.0 (development version) |
+| **Version** | 0.6.0 (development version) |
 | **Copyright** | © 2026 D. Nguyen Kien |
 | **License** | MIT – see [LICENSE](LICENSE) |
 
@@ -35,6 +35,7 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
 - **Optimization methods:**
   - topology optimization (SIMP + density filter, optional Heaviside projection with β-continuation) with the Optimality Criteria, and bi-directional evolutionary structural optimization (BESO, soft-kill), on any mesh, 2D or 3D, for one or **several load cases**;
   - **stress-based** topology optimization (BESO, p-norm von Mises stress with adjoint sensitivities) and **frequency** topology optimization (maximum fundamental eigenfrequency, SIMP);
+  - **gradient-based topology optimization with several constraints** through the open-source **IPOPT** optimizer (optional): any of compliance, volume, stress or frequency as objective, with hard volume, compliance, stress and frequency constraints;
   - sizing optimization of trusses and **plane frames** (SLSQP with analytic sensitivities);
   - shape optimization by radial-basis-function (RBF) mesh morphing with **adjoint** gradients.
 - **Adaptive Structural Optimization.** The ZZ error estimator and the density-gradient indicator drive remeshing of the CAD geometry inside the topology optimization loop, in 2D and 3D, with design-field transfer and volume preservation. Error-driven adaptive analysis is also available on its own.
@@ -50,7 +51,7 @@ git clone https://github.com/D-NguyenKien/OSOP.git osop && cd osop
 pip install -e .                 # numpy, scipy, matplotlib, gmsh
 pip install -e ".[dev,mcp]"      # optional: tests and the MCP server
 pytest -q -m "not slow"          # fast test suite
-pytest -q                        # all 86 tests, a few minutes
+pytest -q                        # all 100 tests, a few minutes
 ```
 
 On Linux, Gmsh needs a few system libraries. On Ubuntu/Debian:
@@ -76,10 +77,11 @@ osop run examples/lbracket_stress.json             # stress-based topology optim
 osop run examples/beam_frequency.json              # maximum fundamental frequency of a beam
 osop run examples/beam_modal.json                  # modal analysis (natural frequencies)
 osop run examples/portal_frame_sizing.json         # minimum-weight sizing of a portal frame
+osop run examples/lbracket_stress_ipopt.json       # hard stress constraint with IPOPT (needs cyipopt)
 osop cad examples/bracket_cad.json -o bracket.step # export parametric geometry to STEP
 osop mesh '{"type": "bracket"}' -s 3 -o mesh.png   # mesh a geometry
 osop bench list                                    # list the Benchmark Hub
-osop bench run -o benchmark_results                # run all benchmarks (~6 min)
+osop bench run -o benchmark_results                # run all benchmarks (~12 min)
 ```
 
 Every `osop run` writes a self-contained result folder:
@@ -147,7 +149,7 @@ Tools: `list_capabilities`, `list_examples`, `get_example`, `validate_project`, 
 
 ## Verification (Benchmark Hub)
 
-All 18 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](docs/TECHNICAL_REPORT.md).
+All 21 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](docs/TECHNICAL_REPORT.md).
 
 | Benchmark | Reference | OSOP result |
 |---|---|---|
@@ -165,6 +167,9 @@ All 18 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 | Two mirrored load cases | symmetric design | asymmetry 6e-10 |
 | Stress-based topology, L-bracket | minimum-compliance BESO design | peak von Mises 94.6 → 70.2 (−25.9%) for +3.6% compliance |
 | Frequency topology, clamped beam | uniform beam of the same mass | ω1 145.6 → 359.2 (×2.47) |
+| IPOPT, MBB beam | SIMP-OC on the same problem | compliance 209.4 vs 210.9 |
+| IPOPT, L-bracket with max von Mises ≤ 60 | same problem without stress constraint | peak 82.5 → 61.6 for +2.2% compliance; minimum volume at the limit 0.428 |
+| IPOPT, clamped beam, bound formulation | SIMP-OC on the same mesh | ω1 373.5 vs 359.2 |
 | AMR, Kirsch problem | uniform refinement | 5.2× fewer DOF for the same exact error |
 | 3D AMR, thick plate with hole (exact plane-strain solution) | uniform tet4 refinement | 6.6× fewer DOF for the same exact error; effectivity 0.91–0.96 |
 | Adaptive topology optimization, bracket | uniform fine mesh | same compliance (+0.06%) with 60% of the DOF, 2.8× faster |
@@ -177,7 +182,7 @@ All 18 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 | `osop/geometry.py` | parametric OpenCASCADE geometry, CAD import/export, named boundary groups |
 | `osop/mesh.py` | Gmsh meshing, local refinement, background size fields |
 | `osop/fem/` | elements, sparse assembly, loads, solvers, post-processing, modal analysis, plane frames |
-| `osop/opt/` | topology (SIMP-OC, Heaviside projection; BESO; load cases), stress and frequency topology, sizing (truss, frame), shape (RBF morphing, adjoint) |
+| `osop/opt/` | topology (SIMP-OC, Heaviside projection; BESO; load cases; IPOPT/SLSQP with several constraints), stress and frequency topology, sizing (truss, frame), shape (RBF morphing, adjoint) |
 | `osop/amr/` | error estimation, marking, remeshing, field transfer, adaptive loops |
 | `osop/benchmarks/` | analytical solutions, benchmark definitions, provenance |
 | `osop/workflow.py`, `osop/cli.py` | project workflow, validation and command-line interface |
@@ -193,20 +198,21 @@ All 18 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 - FreeCAD workbench (graphical user interface)
 - Level-set topology optimization
 - Stress and frequency objectives in 3D and with adaptive refinement; buckling
+- Exact Hessians or an MMA-type method of OSOP's own for faster gradient-based topology optimization
 - A C++/PETSc back end for large models
 
 ## How to cite
 
 If you use OSOP in your research, please cite it. Citation metadata is provided in [`CITATION.cff`](CITATION.cff); GitHub's **"Cite this repository"** button exports it as APA or BibTeX.
 
-> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (Version 0.5.0) [Computer software].
+> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (Version 0.6.0) [Computer software].
 > https://github.com/D-NguyenKien/OSOP
 
 ```bibtex
 @software{NguyenKien_OSOP_2026,
   author  = {Nguyen Kien, D.},
   title   = {{OSOP - Open Structural Optimization Platform}},
-  version = {0.5.0},
+  version = {0.6.0},
   year    = {2026},
   url     = {https://github.com/D-NguyenKien/OSOP},
   license = {MIT}

@@ -1,0 +1,47 @@
+{
+  "metrics": {
+    "a_compliance": 25.120185796026213,
+    "a_max_von_mises": 82.51626304794911,
+    "b_compliance": 25.681434539825574,
+    "b_max_von_mises": 61.55476908169856,
+    "b_volume_fraction": 0.499999986930635,
+    "b_grayness": 0.08260130494135987,
+    "c_volume_fraction": 0.42798754233948905,
+    "c_max_von_mises": 60.052776840212786,
+    "c_grayness": 0.13863582365504937,
+    "stress_limit": 60.0,
+    "iterations": [
+      223,
+      501,
+      488
+    ],
+    "gradient_fd_error": 3.8920502042946725e-05,
+    "n_elements": 4328
+  },
+  "figures": [
+    "docs/benchmarks/ipopt_stress_lbracket.png"
+  ],
+  "passed": true,
+  "criterion": "the unconstrained design violates the limit by > 10%; designs (b) and (c) satisfy max von Mises <= limit (5% tolerance of the p-norm estimate); (b) costs < 15% compliance; NLP gradient FD error < 1e-4",
+  "name": "opt_ipopt_stress_lbracket",
+  "group": "OPT",
+  "description": "Hard stress constraints with IPOPT on the L-bracket (load on a solid pad): (a) minimum compliance at V <= 0.5 (Heaviside projection); (b) the same with max von Mises <= 60 (p-norm with adaptive normalisation, Heaviside projection); (c) minimum volume with max von Mises <= 60 (projection, move limit 0.2). NLP gradients against finite differences.",
+  "runtime_s": 256.02,
+  "provenance": {
+    "osop_version": "0.5.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T13:54:33",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "88b52bb"
+  }
+}

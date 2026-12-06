@@ -1,0 +1,39 @@
+{
+  "metrics": {
+    "compliance_oc": 210.93725443250344,
+    "compliance_ipopt": 209.38388488067042,
+    "relative_difference": -0.007364130892914766,
+    "iterations_oc": 190,
+    "iterations_ipopt": 163,
+    "volume_fraction": 0.4999998538686079,
+    "converged": true,
+    "gradient_fd_error": 3.847478680452446e-06,
+    "runtime_s": 3.4550143509995905
+  },
+  "figures": [
+    "docs/benchmarks/ipopt_mbb.png"
+  ],
+  "passed": true,
+  "criterion": "IPOPT compliance within 2% (quick mesh 8%) of SIMP-OC; volume exact; NLP gradient FD error < 1e-4",
+  "name": "opt_ipopt_mbb",
+  "group": "OPT",
+  "description": "MBB beam 60 x 20, V = 0.5: minimum compliance with IPOPT (interior point, L-BFGS Hessian) against SIMP-OC on the same problem; NLP gradients (objective and constraints) against finite differences.",
+  "runtime_s": 6.378,
+  "provenance": {
+    "osop_version": "0.5.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T13:50:17",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "88b52bb"
+  }
+}

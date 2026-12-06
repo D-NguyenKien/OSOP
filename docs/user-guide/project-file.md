@@ -102,7 +102,7 @@ For a `frame`, `force` loads are `[Fx, Fy]` or `[Fx, Fy, Mz]` per node of the se
 | `tol` | 0.01 | convergence tolerance (maximum density change) |
 | `filter` | `"density"` | `"density"` or `"sensitivity"` |
 | `objective` | `"compliance"` | `"compliance"`, `"stress"` (BESO, keys below) or `"frequency"` (SIMP, keys below) |
-| `method` | `"simp"` | `"simp"` (SIMP with Optimality Criteria) or `"beso"` (soft-kill BESO, keys below); `"beso"` for the stress objective |
+| `method` | `"simp"` | `"simp"` (SIMP with Optimality Criteria), `"beso"` (soft-kill BESO, keys below; `"beso"` for the stress objective), or `"ipopt"` / `"slsqp"` (gradient-based with several constraints, keys below) |
 | `projection` | false | Heaviside projection of the filtered densities, for crisp 0/1 designs (needs `filter: "density"`) |
 | `beta`, `beta_max` | 1, 32 | initial and final projection sharpness |
 | `beta_interval` | 40 | iterations between doublings of `beta` (continuation) |
@@ -149,6 +149,26 @@ With `"objective": "frequency"` (SIMP, maximum fundamental eigenfrequency):
 | `projection`, `beta`, `beta_max`, `beta_interval`, `eta` | false, 1, 16, 50, 0.5 | Heaviside projection |
 | `point_masses` | [] | non-structural masses `{"set": NAME, "mass": m}` (shared by the nodes of the set) or `{"at": [x, y], "mass": m}` (nearest node) |
 | `passive_solid` / `passive_void` | [] | element set names |
+
+With `"method": "ipopt"` or `"slsqp"`:
+
+| Key | Default | Description |
+|---|---|---|
+| `objective` | `"compliance"` | `"compliance"`, `"volume"`, `"stress"` or `"frequency"` |
+| `constraints` | – | list of `{"type": "volume" \| "compliance" \| "stress" \| "frequency", "limit": L}`; add `"equality": true` for an equality (default for the volume constraint of the frequency objective) |
+| `volfrac` | – | shortcut for `{"type": "volume", "limit": volfrac}` |
+| `penal`, `rmin` | 3, 1.5 | SIMP penalty and density filter radius |
+| `projection`, `beta`, `beta_max`, `eta` | false, 1, 8, 0.5 | Heaviside projection; `beta` doubles every outer loop up to `beta_max` |
+| `pnorm`, `q` | 8, 0.5 | stress aggregation and relaxation exponents |
+| `n_modes` | 4 | eigenvalues used by frequency responses |
+| `outer`, `inner_iter` | 5, 100 (volume objective: 8, 60; frequency: 20, 30) | outer loops and optimizer iterations per loop |
+| `move` | none (volume objective: 0.2; frequency: 0.1) | move limit on the densities per outer loop |
+| `tol`, `outer_tol` | 1e-5, 1e-3 | optimizer tolerance; mean density change between outer loops for convergence |
+| `scale` | 1 | extra factor on the automatically scaled functions |
+| `x0` | volume limit, else 0.5 | initial uniform density |
+| `passive_solid` / `passive_void`, `point_masses` | | as above |
+
+Results: `objective_value`, `constraints` (value, limit, satisfied), `feasible`, `volume_fraction`, `compliance`, `max_von_mises`, `frequencies`, `solver_messages`, `history`.
 
 ### `shape_rbf`
 

@@ -4,14 +4,14 @@ The Benchmark Hub is a set of reproducible verification problems with **exact or
 
 ```bash
 osop bench list
-osop bench run              # full versions (several minutes)
+osop bench run              # full versions (about 12 minutes)
 osop bench run --quick      # coarse versions (about a minute; run by CI)
 osop bench run fem_kirsch_plate -o bench_results
 ```
 
 Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a provenance record. `summary.json` collects them all. The reference results of the current version are in `docs/benchmarks/`.
 
-## Results (full run, OSOP 0.5.0)
+## Results (full run, OSOP 0.6.0)
 
 | Group | Benchmark | Reference | Pass criterion | Status |
 |---|---|---|---|---|
@@ -30,6 +30,9 @@ Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a
 | OPT | `opt_multiload_symmetry` | two mirrored load cases → symmetric design | asymmetry < 1e-6; FD error < 1e-5 | PASS |
 | OPT | `opt_stress_lbracket` | minimum-compliance BESO design of the same L-bracket | peak von Mises −15% or more with < 10% more compliance; adjoint FD error < 1e-4 | PASS |
 | OPT | `opt_frequency_beam` | uniform clamped–clamped beam of the same mass | ω1 more than doubled; volume exact; FD error < 1e-4 | PASS |
+| OPT | `opt_ipopt_mbb` | SIMP-OC on the same MBB beam | IPOPT compliance within 2%; FD error < 1e-4 | PASS |
+| OPT | `opt_ipopt_stress_lbracket` | L-bracket without stress constraint | max von Mises ≤ limit (5% p-norm tolerance) for min. compliance and min. volume; < 15% compliance cost | PASS |
+| OPT | `opt_ipopt_frequency_beam` | SIMP-OC on the same clamped beam | ω1 ≥ 95% of OC; volume 0.5; FD error < 1e-4 | PASS |
 | AMR | `amr_kirsch` | exact Kirsch field | uniform needs > 2× DOF; effectivity in [0.8, 1.25] | PASS |
 | AMR | `amr_kirsch_3d` | exact plane-strain Kirsch field in a thick plate (tet4) | uniform needs > 2× DOF; effectivity in [0.7, 1.3] | PASS |
 | AMR | `amr_topology_bracket` | uniform fine-mesh SIMP | compliance within 3%, < 80% of the DOF, volume kept | PASS |
@@ -44,6 +47,9 @@ Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a
 ![Frequency beam](benchmarks/frequency_beam.png)
 ![Two load cases](benchmarks/multiload.png)
 ![Frame sizing](benchmarks/frame_sizing.png)
+![IPOPT, MBB](benchmarks/ipopt_mbb.png)
+![IPOPT, stress constraints](benchmarks/ipopt_stress_lbracket.png)
+![IPOPT, frequency](benchmarks/ipopt_frequency_beam.png)
 
 The methods, results and discussion are in the [technical report](TECHNICAL_REPORT.md).
 

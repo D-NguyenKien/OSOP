@@ -45,7 +45,7 @@
   "name": "fem_3d_cantilever",
   "group": "FEM",
   "description": "3D cantilever beam (box) under end shear vs Timoshenko beam theory: convergence of the tip deflection with tet4 (stiff in bending) and accuracy of tet10 on coarse meshes.",
-  "runtime_s": 4.131,
+  "runtime_s": 4.018,
   "provenance": {
     "osop_version": "0.5.0",
     "software_author": "D. Nguyen Kien",
@@ -56,11 +56,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T11:54:56",
+    "timestamp": "2026-12-06T13:45:11",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "5135902"
+    "git_commit": "88b52bb"
   }
 }

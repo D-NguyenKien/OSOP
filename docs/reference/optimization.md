@@ -13,3 +13,5 @@
 ::: osop.opt.frequency
 
 ::: osop.opt.frame_sizing
+
+::: osop.opt.gradient

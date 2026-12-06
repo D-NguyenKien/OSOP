@@ -24,7 +24,7 @@
   "name": "opt_frame_sizing",
   "group": "OPT",
   "description": "Frame sizing: (a) stepped cantilever with a tip load, whose minimum-weight design is the fully stressed design h_i = sqrt(6 M_i / (b sigma)) (closed form); (b) statically indeterminate portal frame with stress and drift limits: analytic sensitivities against finite differences, constraints met.",
-  "runtime_s": 0.528,
+  "runtime_s": 0.479,
   "provenance": {
     "osop_version": "0.5.0",
     "software_author": "D. Nguyen Kien",
@@ -35,11 +35,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T11:54:58",
+    "timestamp": "2026-12-06T13:45:12",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "5135902"
+    "git_commit": "88b52bb"
   }
 }

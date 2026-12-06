@@ -17,7 +17,7 @@
   "name": "opt_mbb_simp",
   "group": "OPT",
   "description": "MBB beam (half model, 60x20 quad4, volume fraction 0.5, p=3): SIMP + density filter + OC. Checks volume constraint, convergence and analytic sensitivities vs finite differences.",
-  "runtime_s": 1.81,
+  "runtime_s": 1.822,
   "provenance": {
     "osop_version": "0.5.0",
     "software_author": "D. Nguyen Kien",
@@ -28,11 +28,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T11:57:30",
+    "timestamp": "2026-12-06T13:47:00",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "5135902"
+    "git_commit": "88b52bb"
   }
 }

@@ -2,6 +2,23 @@
 
 All notable changes to OSOP are listed here. Author: D. Nguyen Kien.
 
+## 0.6.0 – 2026-12-06
+
+### Added
+- **Gradient-based topology optimization with several constraints** (`osop.opt.gradient`, `method: "ipopt"` or `"slsqp"`):
+  - objective `compliance`, `volume`, `stress` or `frequency`, and any list of `volume`, `compliance`, `stress` and `frequency` constraints;
+  - solved by the open-source interior-point optimizer **IPOPT** (optional dependency through `cyipopt`, extra `ipopt`) or SciPy's SLSQP for small meshes;
+  - hard von Mises stress constraints: p-norm with the adaptive normalisation of Le et al. (2010);
+  - frequency maximisation by the bound formulation, with the volume constraint as an equality;
+  - outer loops with projection continuation, warm starts, move limits and automatic scaling;
+  - `nlp_gradient_check` verifies all sensitivities against finite differences.
+- New benchmarks `opt_ipopt_mbb`, `opt_ipopt_stress_lbracket` and `opt_ipopt_frequency_beam`; they are skipped when IPOPT is not installed.
+- New example `lbracket_stress_ipopt.json`.
+- CI installs the Ipopt library and cyipopt.
+
+### Changed
+- `StressModel` takes `Emin` and returns the gradient of each load case separately (`grads`).
+
 ## 0.5.0 – 2026-12-06
 
 ### Added
