@@ -15,6 +15,7 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
 | **Author** | **D. Nguyen Kien** |
 | **Affiliation** | School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam |
 | **Email** | d.nguyenkien@haui.edu.vn or nkdung@hotmail.com |
+| **ORCID** | [0000-0002-6406-1158](https://orcid.org/0000-0002-6406-1158) |
 | **Version** | 0.3.0 (development version) |
 | **Copyright** | © 2026 D. Nguyen Kien |
 | **License** | MIT – see [LICENSE](LICENSE) |
@@ -180,5 +181,5 @@ OSOP is released under the **MIT License**; see [LICENSE](LICENSE). Third-party 
 
 ## Contact
 
-D. Nguyen Kien – d.nguyenkien@haui.edu.vn or nkdung@hotmail.com
+D. Nguyen Kien – d.nguyenkien@haui.edu.vn or nkdung@hotmail.com – ORCID: [0000-0002-6406-1158](https://orcid.org/0000-0002-6406-1158)
 School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam
