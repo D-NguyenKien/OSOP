@@ -1,0 +1,49 @@
+# Benchmark Hub
+
+The Benchmark Hub is a set of reproducible verification problems with **exact or published reference solutions** and explicit pass criteria. Run them with:
+
+```bash
+osop bench list
+osop bench run              # full versions (several minutes)
+osop bench run --quick      # coarse versions (about a minute; run by CI)
+osop bench run fem_kirsch_plate -o bench_results
+```
+
+Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a provenance record. `summary.json` collects them all. The reference results of the current version are in `docs/benchmarks/`.
+
+## Results (full run, OSOP 0.3.0)
+
+| Group | Benchmark | Reference | Pass criterion | Status |
+|---|---|---|---|---|
+| FEM | `fem_patch_test` | linear field reproduced exactly | max relative error < 1e-8 | PASS |
+| FEM | `fem_cantilever_timoshenko` | Timoshenko–Goodier cantilever | tip error < 1%; energy convergence rate > 0.85 (theory 1) | PASS |
+| FEM | `fem_kirsch_plate` | Kirsch plate with hole, Kt = 3 | error decreases monotonically, finest < 5%; rate > 0.8 | PASS |
+| FEM | `fem_crosscheck_calculix` | CalculiX on the same mesh | 3D < 1e-5 relative; 2D < 2% | PASS |
+| FEM | `fem_3d_cantilever` | Timoshenko beam, tet4 | error decreases monotonically, finest < 10% | PASS |
+| OPT | `opt_mbb_simp` | MBB beam, 60 × 20, V = 0.5 | volume exact, converged, FD sensitivity error < 1e-4 | PASS |
+| OPT | `opt_sizing_10bar` | 10-bar truss, 5060.8 lb | weight within 0.1%; constraints satisfied | PASS |
+| OPT | `opt_rbf_hole_shape` | optimal hole: ellipse 2:1 | axis ratio within 15%; peak stress −25%; area kept | PASS |
+| AMR | `amr_kirsch` | exact Kirsch field | uniform needs > 2× DOF; effectivity in [0.8, 1.25] | PASS |
+| AMR | `amr_topology_bracket` | uniform fine-mesh SIMP | compliance within 3%, < 80% of the DOF, volume kept | PASS |
+
+![MBB](benchmarks/mbb_simp.png)
+![Kirsch AMR](benchmarks/amr_kirsch.png)
+![10-bar truss](benchmarks/truss10.png)
+![RBF hole](benchmarks/rbf_hole.png)
+
+The methods, results and discussion are in the [technical report](TECHNICAL_REPORT.md).
+
+## Adding a benchmark
+
+Benchmarks are functions registered with a decorator in a module of `osop/benchmarks/`, for example `fem_benchmarks.py` (modules are imported by `osop.benchmarks.load_all`):
+
+```python
+from .registry import benchmark
+
+@benchmark("fem_my_case", group="FEM", description="What is tested and against which reference.")
+def my_case(level: str = "full", outdir: str | None = None):
+    ...  # level == "quick": coarse version for CI
+    return {"metrics": {...}, "criterion": "tip error < 1%", "passed": bool(err < 0.01)}
+```
+
+The registry adds the name, group, runtime and provenance record. `level="quick"` must finish in seconds, because CI runs it on every push.

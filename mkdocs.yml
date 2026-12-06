@@ -1,0 +1,85 @@
+site_name: OSOP – Open Structural Optimization Platform
+site_description: Documentation of OSOP, an open platform for structural optimization (CAD, mesh, FEM, optimization, adaptive mesh refinement).
+site_author: D. Nguyen Kien
+copyright: Copyright &copy; 2026 D. Nguyen Kien – MIT License
+repo_url: https://github.com/D-NguyenKien/OSOP
+repo_name: D-NguyenKien/OSOP
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+  palette:
+    - scheme: default
+      primary: indigo
+      toggle: {icon: material/brightness-7, name: Switch to dark mode}
+    - scheme: slate
+      primary: indigo
+      toggle: {icon: material/brightness-4, name: Switch to light mode}
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight
+  - pymdownx.arithmatex:
+      generic: true
+
+extra_javascript:
+  - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [.]
+          options:
+            docstring_style: google
+            show_source: false
+            show_root_heading: true
+            members_order: source
+            filters: ["!^_"]
+
+exclude_docs: |
+  benchmarks/*.json
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Installation: installation.md
+      - Quick start: quickstart.md
+  - Tutorials:
+      - 1. FEM analysis of a bracket: tutorials/01-bracket-analysis.md
+      - 2. Topology optimization: tutorials/02-topology-optimization.md
+      - 3. Shape optimization with RBF: tutorials/03-shape-optimization.md
+      - 4. Truss sizing: tutorials/04-truss-sizing.md
+      - 5. Importing your own CAD: tutorials/05-import-cad.md
+  - User guide:
+      - Project file reference: user-guide/project-file.md
+      - Geometry and meshing: user-guide/geometry-and-meshing.md
+      - Finite element analysis: user-guide/analysis.md
+      - Optimization: user-guide/optimization.md
+      - Adaptive mesh refinement: user-guide/adaptive.md
+      - Command-line interface: user-guide/cli.md
+      - Python API: user-guide/python-api.md
+  - AI agents (MCP): ai-agents-mcp.md
+  - Verification:
+      - Benchmark Hub: benchmarks.md
+      - Technical report: TECHNICAL_REPORT.md
+  - API reference:
+      - Data model: reference/model.md
+      - Geometry and mesh: reference/mesh.md
+      - FEM: reference/fem.md
+      - Optimization: reference/optimization.md
+      - Adaptive refinement: reference/amr.md
+      - Workflow and I/O: reference/workflow.md
+  - About: about.md

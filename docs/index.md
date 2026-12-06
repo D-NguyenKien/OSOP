@@ -1,0 +1,36 @@
+# OSOP – Open Structural Optimization Platform
+
+**An open, adaptive and AI-ready computational platform for structural optimization in mechanical and automotive engineering.**
+
+OSOP connects the whole design chain in one reproducible workflow:
+
+```
+CAD  →  Mesh  →  FEM  →  Optimization  →  Adaptive Mesh Refinement  →  Results
+```
+
+![Adaptive topology optimization of an automotive bracket](benchmarks/amr_bracket.png)
+
+## What OSOP does
+
+| Stage | Capabilities |
+|---|---|
+| **CAD** | Parametric geometry on the OpenCASCADE kernel; STEP/IGES/BREP import; STEP export; named boundaries |
+| **Mesh** | Gmsh: tri3, quad4, tet4; local refinement; background size fields |
+| **FEM** | Linear static elasticity (2D plane stress/strain, 3D, trusses); verified against exact solutions and CalculiX |
+| **Optimization** | SIMP–OC topology optimization, truss sizing (SLSQP), RBF shape optimization |
+| **Adaptive mesh** | ZZ error estimator, adaptive FEM, adaptive topology optimization |
+| **Results** | JSON results with provenance, VTU files for ParaView, PNG figures |
+| **Automation** | JSON project files, command-line interface, Python API, MCP server for AI agents |
+
+## Where to start
+
+- **New user:** [Installation](installation.md) → [Quick start](quickstart.md) → [Tutorial 1](tutorials/01-bracket-analysis.md)
+- **Topology or shape optimization:** [Tutorial 2](tutorials/02-topology-optimization.md), [Tutorial 3](tutorials/03-shape-optimization.md), [Optimization guide](user-guide/optimization.md)
+- **Your own part:** [Tutorial 5 – Importing your own CAD](tutorials/05-import-cad.md), [Project file reference](user-guide/project-file.md)
+- **Using an AI assistant:** [AI agents (MCP)](ai-agents-mcp.md)
+- **How accurate is it?** [Benchmark Hub](benchmarks.md), [Technical report](TECHNICAL_REPORT.md)
+- **Developing with OSOP:** [Python API guide](user-guide/python-api.md), [API reference](reference/model.md)
+
+## Author
+
+OSOP is developed by D. Nguyen Kien, lecturer at the School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam. See [About](about.md) for contact, license and citation.

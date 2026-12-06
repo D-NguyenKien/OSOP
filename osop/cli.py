@@ -6,6 +6,8 @@
   osop cad SPEC.json -o part.step          export a parametric geometry to STEP
   osop bench list                          list benchmarks of the Benchmark Hub
   osop bench run [NAMES...] [--quick] [-o DIR]   run benchmarks, write JSON + figures + report
+  osop validate PROJECT.json               check a project without solving it
+  osop mcp                                 start the MCP server (stdio) for AI agents
   osop about                               author and copyright notice
 """
 from __future__ import annotations
@@ -46,6 +48,22 @@ def cmd_mesh(a):
             from . import viz
             viz.save(viz.plot_mesh(m), a.output)
         print(f"written {a.output}")
+
+
+def cmd_validate(a):
+    from .workflow import load_project, validate_project
+    res = validate_project(load_project(a.project))
+    print(json.dumps(res, indent=2))
+    if not res["valid"]:
+        sys.exit(1)
+
+
+def cmd_mcp(a):
+    try:
+        from .mcp_server import main as mcp_main
+    except ImportError:
+        sys.exit("the MCP server needs the 'mcp' package: pip install 'osop[mcp]'")
+    mcp_main()
 
 
 def cmd_cad(a):
@@ -115,6 +133,11 @@ def main(argv=None):
     b.add_argument("--quick", action="store_true")
     b.add_argument("-o", "--output")
     b.set_defaults(fn=cmd_bench)
+    v = sub.add_parser("validate", help="check a project file without solving it")
+    v.add_argument("project")
+    v.set_defaults(fn=cmd_validate)
+    mc = sub.add_parser("mcp", help="start the MCP server (stdio) for AI agents")
+    mc.set_defaults(fn=cmd_mcp)
     ab = sub.add_parser("about", help="author and copyright notice")
     ab.set_defaults(fn=lambda _a: print(about()))
     a = ap.parse_args(argv)

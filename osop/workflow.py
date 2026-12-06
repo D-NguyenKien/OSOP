@@ -74,6 +74,62 @@ def _passive_fn(opt: dict):
     return fn
 
 
+OPTIMIZATION_TYPES = ("topology", "shape_rbf", "sizing")
+LOAD_TYPES = ("force", "traction")
+
+
+def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
+    """Check a project without solving it.
+
+    Verifies the required sections, builds the geometry and mesh, and checks that every
+    boundary-condition, load and passive-region name refers to a set that exists in the mesh.
+    Returns ``{"valid": bool, "errors": [...], "warnings": [...], "mesh": summary | None}``.
+    """
+    errors, warnings = [], []
+    for key in ("geometry", "material"):
+        if key not in project:
+            errors.append(f"missing required section '{key}'")
+    if not project.get("boundary_conditions"):
+        errors.append("no boundary_conditions: the structure would be unconstrained")
+    opt = project.get("optimization")
+    if opt is not None and opt.get("type") not in OPTIMIZATION_TYPES:
+        errors.append(f"optimization.type must be one of {OPTIMIZATION_TYPES}")
+    for ld in project.get("loads", []):
+        if ld.get("type") not in LOAD_TYPES:
+            errors.append(f"load type must be one of {LOAD_TYPES}, got {ld.get('type')!r}")
+    if "material" in project:
+        try:
+            build_material(project)
+        except TypeError as exc:
+            errors.append(f"invalid material: {exc}")
+    if errors:
+        return {"valid": False, "errors": errors, "warnings": warnings, "mesh": None}
+    try:
+        mesh = mesh or build_mesh(project)
+    except Exception as exc:  # geometry or meshing failure
+        return {"valid": False, "errors": [f"geometry/mesh failed: {exc}"], "warnings": warnings, "mesh": None}
+    for b in project.get("boundary_conditions", []):
+        for s in (b["set"] if isinstance(b["set"], list) else [b["set"]]):
+            if s not in mesh.node_sets:
+                errors.append(f"boundary condition set '{s}' not found; available: {sorted(mesh.node_sets)}")
+    for ld in project.get("loads", []):
+        sets = mesh.facet_sets if ld["type"] == "traction" else mesh.node_sets
+        if ld.get("set") not in sets:
+            errors.append(f"load set '{ld.get('set')}' not found; available: {sorted(sets)}")
+        elif len(ld.get("vector", [])) != mesh.dim:
+            errors.append(f"load vector on '{ld['set']}' must have {mesh.dim} components")
+    if opt is not None:
+        for key in ("passive_solid", "passive_void"):
+            for n in opt.get(key, []):
+                if n not in mesh.element_sets:
+                    warnings.append(f"{key} region '{n}' not found and will be ignored")
+        if opt["type"] == "sizing" and mesh.etype != "bar2":
+            errors.append("sizing optimization requires a truss geometry (type 'truss')")
+        if opt["type"] == "shape_rbf" and opt.get("hole", "hole") not in mesh.node_sets:
+            errors.append(f"shape_rbf hole set '{opt.get('hole', 'hole')}' not found")
+    return {"valid": not errors, "errors": errors, "warnings": warnings, "mesh": mesh.summary()}
+
+
 def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
     """Run a project end-to-end and write all outputs to `outdir`."""
     os.makedirs(outdir, exist_ok=True)

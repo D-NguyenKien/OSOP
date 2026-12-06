@@ -1,0 +1,285 @@
+# Copyright (c) 2026 D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
+"""MCP (Model Context Protocol) server: lets AI agents drive OSOP workflows.
+
+Start it with ``osop-mcp`` (or ``osop mcp``).  It speaks MCP over stdio, so any MCP
+client (Claude Desktop, Claude Code, IDE agents, ...) can call the tools below.
+
+Controlled access
+-----------------
+* Every file the server writes goes into a single **workspace** directory
+  (``$OSOP_WORKSPACE``, default ``./osop_workspace``).  Run names are sanitised, so a
+  client cannot write elsewhere.
+* CAD files (``geometry.type == "cad_file"``) are only read from inside the workspace.
+* Problem size is capped by ``$OSOP_MCP_MAX_DOFS`` (default 300 000 DOF) and run time of
+  optimisation loops by the iteration limits in the project.
+* Tools never execute arbitrary code: they only build, mesh, solve and optimise models.
+"""
+from __future__ import annotations
+
+import contextlib
+import copy
+import glob
+import json
+import os
+import re
+import sys
+
+import anyio
+
+from . import __version__, about as _about
+
+try:  # MCP Python SDK 2.x
+    from mcp.server.mcpserver import MCPServer as _Server
+except ImportError:  # pragma: no cover - MCP Python SDK 1.x
+    from mcp.server.fastmcp import FastMCP as _Server
+
+INSTRUCTIONS = """\
+OSOP (Open Structural Optimization Platform) runs CAD -> mesh -> FEM -> optimisation ->
+adaptive mesh refinement for 2D/3D linear elastic structures.
+Typical use: call `list_capabilities` and `list_examples`, start from `get_example`,
+modify the project (geometry, mesh size, material, boundary conditions, loads,
+optimization), check it with `validate_project`, then `run_project` and read the
+results with `get_run_results`. Units are consistent but user-defined (e.g. N, mm, MPa).
+Use `run_benchmark` to verify the solver.
+"""
+
+MAX_DOFS = int(os.environ.get("OSOP_MCP_MAX_DOFS", "300000"))
+EXAMPLES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "examples")
+
+server = _Server(name="osop", instructions=INSTRUCTIONS)
+
+
+# ----------------------------------------------------------------------------- helpers
+def workspace() -> str:
+    root = os.path.abspath(os.environ.get("OSOP_WORKSPACE", os.path.join(os.getcwd(), "osop_workspace")))
+    os.makedirs(os.path.join(root, "runs"), exist_ok=True)
+    return root
+
+
+def _safe_name(name: str) -> str:
+    clean = re.sub(r"[^A-Za-z0-9_.-]", "_", name or "run").strip("._") or "run"
+    return clean[:80]
+
+
+def _run_dir(run_name: str) -> str:
+    return os.path.join(workspace(), "runs", _safe_name(run_name))
+
+
+def _check_cad_path(project: dict) -> None:
+    g = project.get("geometry", {})
+    if g.get("type") == "cad_file":
+        root = workspace()
+        path = os.path.abspath(os.path.join(root, g.get("path", "")))
+        if os.path.commonpath([root, path]) != root:
+            raise ValueError("CAD files must be inside the OSOP workspace")
+        if not os.path.exists(path):
+            raise ValueError(f"CAD file not found in the workspace: {g.get('path')}")
+        g["path"] = path
+
+
+def _scalars(d: dict) -> dict:
+    """Keep the compact part of a results dict (drop long histories and arrays)."""
+    out = {}
+    for k, v in d.items():
+        if isinstance(v, (int, float, str, bool)) or v is None:
+            out[k] = v
+        elif isinstance(v, dict) and len(json.dumps(v, default=str)) < 2000:
+            out[k] = v
+        elif isinstance(v, list) and len(v) <= 20 and all(isinstance(x, (int, float)) for x in v):
+            out[k] = v
+    return out
+
+
+def _jsonable(obj):
+    from .io import NumpyEncoder
+    return json.loads(json.dumps(obj, cls=NumpyEncoder))
+
+
+async def _in_thread(fn, *args):
+    """Run blocking work in a worker thread; keep stdout clean for the MCP stdio channel."""
+    def call():
+        with contextlib.redirect_stdout(sys.stderr):
+            return fn(*args)
+    return await anyio.to_thread.run_sync(call)
+
+
+# ----------------------------------------------------------------------------- tools
+@server.tool()
+def about() -> str:
+    """OSOP version, author and license."""
+    return _about()
+
+
+@server.tool()
+def list_capabilities() -> dict:
+    """Geometry types (with parameters and named boundaries), element types, load types and
+    optimization methods supported by OSOP."""
+    return {
+        "version": __version__,
+        "geometry_types": {
+            "rectangle": {"params": {"L": "length", "H": "height"},
+                          "boundaries": ["left", "right", "bottom", "top"], "regions": ["domain"]},
+            "plate_with_hole": {"params": {"W": "half/quarter width", "H": "height", "R": "hole radius",
+                                           "quarter": "bool, symmetric quarter model (default true)"},
+                                "boundaries": ["hole", "left", "bottom", "right", "top"], "regions": ["domain"]},
+            "bracket": {"params": {"L": 120, "H": 60, "r_hole": 5, "edge": 12, "ring": 4},
+                        "boundaries": ["bolt1", "bolt2", "load", "outer"], "regions": ["design", "rings"]},
+            "box": {"params": {"L": "x size", "W": "y size", "H": "z size"},
+                    "boundaries": ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"], "regions": ["domain"]},
+            "bracket3d": {"params": {"L": 120, "H": 60, "r_hole": 5, "edge": 12, "T": 8},
+                          "boundaries": ["bolt1", "bolt2", "load"], "regions": ["domain"]},
+            "cad_file": {"params": {"path": "STEP/IGES/BREP file inside the workspace",
+                                    "groups": "{name: {bbox: [xmin,ymin,zmin,xmax,ymax,zmax]}}"},
+                         "boundaries": "defined by 'groups'", "regions": ["domain"]},
+            "truss": {"params": {"nodes": "[[x,y],...]", "bars": "[[i,j],...]", "node_sets": "{name: [i,...]}"}},
+        },
+        "any_geometry_option": "'groups' with bounding boxes adds named boundary groups",
+        "element_types": ["tri3", "quad4 (mesh.quad=true)", "tet4 (3D)", "bar2 (truss)"],
+        "load_types": {"force": "total force vector distributed over a node set",
+                       "traction": "surface traction (force per area) on a boundary"},
+        "optimization": {
+            "topology": "SIMP + density filter + OC; keys volfrac, penal, rmin, max_iter, passive_solid, "
+                        "passive_void; add 'adaptive' {cycles, iters_per_cycle, final_iters, h_min, h_max} "
+                        "for adaptive mesh refinement (2D triangles)",
+            "shape_rbf": "RBF morphing of a hole boundary at constant area; keys hole, n_ctrl, max_iter",
+            "sizing": "minimum-weight truss sizing; keys stress_limit, disp_limit, A_min, A_max",
+        },
+        "limits": {"max_dofs": MAX_DOFS, "workspace": workspace()},
+    }
+
+
+@server.tool()
+def list_examples() -> list[dict]:
+    """Ready-to-run example projects shipped with OSOP."""
+    out = []
+    for path in sorted(glob.glob(os.path.join(EXAMPLES_DIR, "*.json"))):
+        with open(path) as f:
+            p = json.load(f)
+        if "geometry" in p:
+            out.append({"name": os.path.splitext(os.path.basename(path))[0],
+                        "description": p.get("description", "")})
+    return out
+
+
+@server.tool()
+def get_example(name: str) -> dict:
+    """Return the project JSON of an example (see `list_examples`), to be modified and run."""
+    path = os.path.join(EXAMPLES_DIR, _safe_name(name) + ".json")
+    if not os.path.exists(path):
+        raise ValueError(f"unknown example {name!r}")
+    with open(path) as f:
+        return json.load(f)
+
+
+@server.tool()
+async def validate_project(project: dict) -> dict:
+    """Check a project without solving: required sections, geometry/mesh build, and that all
+    boundary-condition, load and region names exist. Returns errors, warnings and mesh size."""
+    from .workflow import validate_project as _validate
+    p = copy.deepcopy(project)
+    try:
+        _check_cad_path(p)
+    except ValueError as exc:
+        return {"valid": False, "errors": [str(exc)], "warnings": [], "mesh": None}
+    res = await _in_thread(_validate, p)
+    if res["mesh"] and res["mesh"]["n_dofs"] > MAX_DOFS:
+        res["valid"] = False
+        res["errors"].append(f"mesh has {res['mesh']['n_dofs']} DOF, above the limit {MAX_DOFS}; "
+                             "increase mesh.h")
+    return _jsonable(res)
+
+
+@server.tool()
+async def mesh_geometry(geometry: dict, h: float, quad: bool = False) -> dict:
+    """Mesh a geometry spec (e.g. {"type": "bracket"}) with element size h and return mesh
+    statistics: element type, node/element/DOF counts and the named sets."""
+    from . import mesh as M
+    p = {"geometry": copy.deepcopy(geometry)}
+    _check_cad_path(p)
+    m = await _in_thread(lambda: M.generate(p["geometry"], h=h, quad=quad))
+    return m.summary()
+
+
+@server.tool()
+async def run_project(project: dict, run_name: str) -> dict:
+    """Run a project (analysis or optimization) and store all outputs in the workspace under
+    runs/<run_name>: results.json, results.vtu (ParaView) and PNG figures.
+    Returns the key results and the list of output files."""
+    from .workflow import run_project as _run, validate_project as _validate
+    p = copy.deepcopy(project)
+    p.setdefault("name", _safe_name(run_name))
+    _check_cad_path(p)
+    check = await _in_thread(_validate, p)
+    if not check["valid"]:
+        return _jsonable({"status": "invalid", **check})
+    if check["mesh"]["n_dofs"] > MAX_DOFS:
+        return {"status": "rejected", "errors": [f"{check['mesh']['n_dofs']} DOF exceeds limit {MAX_DOFS}"]}
+    outdir = _run_dir(run_name)
+    summary = await _in_thread(lambda: _run(p, outdir, verbose=False))
+    return _jsonable({"status": "ok", "run_dir": outdir, "files": sorted(os.listdir(outdir)),
+                      "mesh": summary["mesh"], "results": _scalars(summary["results"]),
+                      "runtime_s": summary["runtime_s"], "warnings": check["warnings"]})
+
+
+@server.tool()
+def list_runs() -> list[dict]:
+    """Runs stored in the workspace with their status and main result."""
+    out = []
+    for d in sorted(glob.glob(os.path.join(workspace(), "runs", "*"))):
+        path = os.path.join(d, "results.json")
+        if os.path.exists(path):
+            with open(path) as f:
+                s = json.load(f)
+            out.append({"run_name": os.path.basename(d), "runtime_s": s.get("runtime_s"),
+                        "results": {k: v for k, v in _scalars(s.get("results", {})).items()
+                                    if k in ("compliance", "weight", "max_von_mises", "volume_fraction",
+                                             "max_vm", "max_displacement")}})
+    return out
+
+
+@server.tool()
+def get_run_results(run_name: str, include_history: bool = False) -> dict:
+    """Full results of a stored run (mesh, results, log, provenance). Convergence histories
+    are omitted unless include_history is true."""
+    path = os.path.join(_run_dir(run_name), "results.json")
+    if not os.path.exists(path):
+        raise ValueError(f"no run named {run_name!r}")
+    with open(path) as f:
+        s = json.load(f)
+    if not include_history:
+        s["results"] = _scalars(s.get("results", {}))
+    s["files"] = sorted(os.listdir(os.path.dirname(path)))
+    return s
+
+
+@server.tool()
+def list_benchmarks() -> list[dict]:
+    """Benchmarks of the OSOP Benchmark Hub (verification and optimization problems)."""
+    from .benchmarks import load_all
+    return [{"name": n, "group": b.group, "description": b.description} for n, b in load_all().items()]
+
+
+@server.tool()
+async def run_benchmark(name: str, quick: bool = True) -> dict:
+    """Run one benchmark and return pass/fail, the criterion and the metrics.
+    quick=true uses coarser meshes (seconds); quick=false runs the full version."""
+    from .benchmarks import load_all
+    reg = load_all()
+    if name not in reg:
+        raise ValueError(f"unknown benchmark {name!r}; see list_benchmarks")
+    outdir = os.path.join(workspace(), "benchmarks")
+    os.makedirs(outdir, exist_ok=True)
+    r = await _in_thread(lambda: reg[name].run(level="quick" if quick else "full", outdir=outdir))
+    r = _jsonable(r)
+    r.pop("provenance", None)
+    return r
+
+
+def main() -> None:
+    """Entry point of the ``osop-mcp`` command (stdio transport)."""
+    workspace()
+    server.run()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,7 @@
 # OSOP – Open Structural Optimization Platform
 
+[![CI](https://github.com/D-NguyenKien/OSOP/actions/workflows/ci.yml/badge.svg)](https://github.com/D-NguyenKien/OSOP/actions/workflows/ci.yml)
+
 **An open, adaptive and AI-ready computational platform for structural optimization in mechanical and automotive engineering.**
 
 OSOP connects the whole design chain in one reproducible workflow:
@@ -36,14 +38,18 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
   - shape optimization by radial-basis-function (RBF) mesh morphing.
 - **Adaptive Structural Optimization.** The ZZ error estimator and the density-gradient indicator drive remeshing inside the topology optimization loop, with design-field transfer and volume preservation.
 - **Benchmark Hub.** Standard problems with pass/fail criteria and a reproducibility record for every run (versions, parameters, timings).
-- **Automation.** JSON project files, a command-line interface and a Python API.
+- **Automation.** JSON project files with validation, a command-line interface and a Python API.
+- **AI-ready.** An MCP server lets AI assistants (Claude Desktop, Claude Code, IDE agents) set up, validate, run and inspect models through controlled tools.
+- **Continuous integration.** Tests, quick benchmarks and the documentation build run on every push (Python 3.10–3.13).
 
 ## Installation
 
 ```bash
-git clone <repository-url> osop && cd osop
+git clone https://github.com/D-NguyenKien/OSOP.git osop && cd osop
 pip install -e .                 # numpy, scipy, matplotlib, gmsh
-pip install pytest && pytest -q  # 35 tests, about 30 s
+pip install -e ".[dev,mcp]"      # optional: tests and the MCP server
+pytest -q -m "not slow"          # fast test suite
+pytest -q                        # all 37 tests, a few minutes
 ```
 
 On Linux, Gmsh needs a few system libraries. On Ubuntu/Debian:
@@ -54,6 +60,7 @@ CalculiX (`ccx`) is optional. It is only used by the solver cross-check benchmar
 
 ```bash
 osop about                                         # author and copyright notice
+osop validate examples/bracket_fem.json            # check a project without solving it
 osop run examples/bracket_fem.json                 # 2D FEM analysis of an automotive bracket
 osop run examples/bracket3d_fem.json               # 3D FEM analysis (tet4)
 osop run examples/bracket_topology_adaptive.json   # adaptive topology optimization (~45 s)
@@ -110,6 +117,24 @@ result = run_simp(TopologyProblem(m, mat, lc, passive_solid=m.element_sets["ring
                   SIMPOptions(volfrac=0.4, rmin=3.0))    # SIMP-OC topology optimization
 ```
 
+## Documentation
+
+The user documentation is in [`docs/`](docs/index.md): installation, quick start, five tutorials, a user guide (project file, geometry and meshing, analysis, optimization, adaptive refinement, CLI, Python API), the MCP guide, the Benchmark Hub and an API reference generated from the source code. It reads directly on GitHub, or can be built as a website:
+
+```bash
+pip install -e ".[docs]"
+mkdocs serve          # http://127.0.0.1:8000
+```
+
+## AI agents (MCP server)
+
+```bash
+pip install -e ".[mcp]"
+claude mcp add osop -e OSOP_WORKSPACE=$HOME/osop_workspace -- osop-mcp   # Claude Code
+```
+
+Tools: `list_capabilities`, `list_examples`, `get_example`, `validate_project`, `mesh_geometry`, `run_project`, `list_runs`, `get_run_results`, `list_benchmarks`, `run_benchmark`, `about`. All output stays in the workspace, CAD files are read only from the workspace, and model size is limited by `OSOP_MCP_MAX_DOFS`. See [docs/ai-agents-mcp.md](docs/ai-agents-mcp.md).
+
 ## Verification (Benchmark Hub)
 
 All 10 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](docs/TECHNICAL_REPORT.md).
@@ -136,16 +161,17 @@ All 10 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 | `osop/opt/` | topology (SIMP-OC), sizing (truss), shape (RBF morphing) |
 | `osop/amr/` | error estimation, marking, remeshing, field transfer, adaptive loops |
 | `osop/benchmarks/` | analytical solutions, benchmark definitions, provenance |
-| `osop/workflow.py`, `osop/cli.py` | project workflow and command-line interface |
+| `osop/workflow.py`, `osop/cli.py` | project workflow, validation and command-line interface |
+| `osop/mcp_server.py` | MCP server for AI agents |
 | `osop/io.py`, `osop/viz.py` | VTU/JSON/CalculiX export, plotting |
 | `examples/` | ready-to-run project files |
-| `tests/` | automated tests (CAD/mesh, FEM, optimization, AMR, workflow) |
-| `docs/` | technical report, benchmark results and figures |
+| `tests/` | automated tests (CAD/mesh, FEM, optimization, AMR, workflow, MCP) |
+| `docs/`, `mkdocs.yml` | user documentation, technical report, benchmark results and figures |
+| `.github/workflows/ci.yml` | continuous integration |
 
 ## Planned work
 
 - FreeCAD workbench (graphical user interface)
-- MCP server so that AI agents can drive OSOP workflows; API documentation
 - Quadratic elements (tri6, tet10)
 - 3D adaptive mesh refinement
 - Heaviside projection and the MMA optimizer

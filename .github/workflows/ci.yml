@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # system libraries needed by the Gmsh wheel, and CalculiX for the solver cross-check
+  APT_PACKAGES: libglu1-mesa libxcursor1 libxinerama1 libxft2 libxrender1 calculix-ccx
+
+jobs:
+  tests:
+    name: Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install system packages
+        run: sudo apt-get update -q && sudo apt-get install -y -q $APT_PACKAGES
+      - name: Install OSOP
+        run: pip install -e ".[dev,mcp]"
+      - name: Run tests
+        run: pytest -q -m "not slow"
+
+  benchmarks:
+    name: Slow tests and Benchmark Hub (quick)
+    runs-on: ubuntu-24.04
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install system packages
+        run: sudo apt-get update -q && sudo apt-get install -y -q $APT_PACKAGES
+      - name: Install OSOP
+        run: pip install -e ".[dev,mcp]"
+      - name: Run slow tests
+        run: pytest -q -m slow
+      - name: Run all benchmarks (quick mode)
+        run: osop bench run --quick -o benchmark_results
+      - name: Upload benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: benchmark_results/
+
+  docs:
+    name: Documentation build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install system packages
+        run: sudo apt-get update -q && sudo apt-get install -y -q $APT_PACKAGES
+      - name: Install OSOP with documentation tools
+        run: pip install -e ".[docs]"
+      - name: Build documentation (strict)
+        run: mkdocs build --strict
+      - name: Upload site
+        uses: actions/upload-artifact@v4
+        with:
+          name: documentation-site
+          path: site/

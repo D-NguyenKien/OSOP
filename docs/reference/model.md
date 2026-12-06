@@ -1,0 +1,3 @@
+# Data model
+
+::: osop.model
