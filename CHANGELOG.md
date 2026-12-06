@@ -2,6 +2,30 @@
 
 All notable changes to OSOP are listed here. Author: D. Nguyen Kien.
 
+## 0.7.0 – 2026-12-06
+
+### Added
+- **Quadrilateral and hexahedral elements:** quad8 (serendipity) and quad9 (Lagrange) quadrilaterals, hex8 and hex20 (serendipity) bricks, with full Gauss integration, consistent mass, traction loads on quad4/quad8/quad9 faces, VTU export and CalculiX export (CPS8, C3D8, C3D20).
+- Gmsh meshing: `quad=True` in 3D gives all-hexahedral meshes; `order=2` with `quad` gives quad8/hex20, and `serendipity=False` gives quad9. Project files accept `mesh.serendipity`.
+- `osop.mesh.structured_hex` (structured brick grid) and `osop.mesh.quadratic` (linear → quadratic mesh conversion).
+- Benchmarks extended: patch tests (12 cases), Timoshenko cantilever convergence for quad8/quad9, 3D cantilever with hex8/hex20, CalculiX cross-check with C3D8, C3D20 and CPS8.
+- **AMR with quadratic elements:** superconvergent patch recovery (SPR) for the ZZ estimator on tri6, quad8, quad9, tet10 and hex20; `AMROptions.order` and adaptive FEM projects with `mesh.order = 2` (size exponent 1/(p + d/2)). New benchmark `amr_kirsch_quadratic` (tri6 2D, tet10 3D).
+- **Solvers for large models:** `solver.method` = `auto`, `direct`, `cg`, `amg` (CG with smoothed-aggregation AMG from pyamg, rigid body modes as near-null space) or `petsc` (petsc4py, CG + GAMG). Optional extras `amg` and `petsc`. New benchmark `fem_large_model_solvers` (107 163 DOF).
+- **Heat transfer** (`osop.fem.thermal`): steady and transient conduction (θ-method) with fixed temperatures, heat flux, convection and volumetric sources; analysis types `heat` and `transient_heat`.
+- **Thermal stress** (`thermal_stress`): one-way coupling with plane-strain out-of-plane expansion.
+- **Structural dynamics** (`osop.fem.dynamics`): Newmark average acceleration (`dynamic`) and harmonic response (`harmonic`), Rayleigh damping and structural loss factor, load amplitudes step/ramp/sine/pulse.
+- **Nonlinear statics** (`osop.fem.nonlinear`, `nonlinear`): total Lagrangian neo-Hookean hyperelasticity and small-strain J2 plasticity with isotropic hardening, consistent tangents, Newton–Raphson with load stepping and step halving.
+- Pressure loads (`{"type": "pressure"}`) on any boundary; `ring` geometry (quarter annulus).
+- `Material` fields `k`, `cp`, `alpha`, `sigma_y`, `H`.
+- Six physics benchmarks (`fem_heat_conduction`, `fem_transient_heat`, `fem_thermal_stress`, `fem_dynamics`, `fem_hyperelastic`, `fem_plasticity`), a physics user guide and seven new examples.
+
+### Changed
+- The sparse stiffness pattern uses 32-bit indices.
+- Modal mass matrices always use the accurate quadrature rule.
+
+### Fixed
+- CalculiX export splits element records longer than 16 entries (needed for C3D20).
+
 ## 0.6.0 – 2026-12-06
 
 ### Added

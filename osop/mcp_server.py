@@ -148,18 +148,42 @@ def list_capabilities() -> dict:
                                "condition components 0, 1, 2; load vectors [Fx, Fy] or [Fx, Fy, Mz]"},
         },
         "any_geometry_option": "'groups' with bounding boxes adds named boundary groups",
-        "element_types": ["tri3", "quad4 (mesh.quad=true)", "tet4 (3D)", "tri6 / tet10 (mesh.order=2, quadratic)",
+        "element_types": ["tri3", "quad4 (mesh.quad=true)", "tet4 (3D)", "hex8 (3D, mesh.quad=true)",
+                          "tri6 / tet10 (mesh.order=2, quadratic)",
+                          "quad8 / hex20 (mesh.quad=true, mesh.order=2, serendipity)",
+                          "quad9 (2D, mesh.quad=true, mesh.order=2, mesh.serendipity=false)",
                           "bar2 (truss)", "beam2 (plane frame)"],
-        "mesh_options": {"h": "element size", "quad": "2D quadrilaterals", "order": "1 linear, 2 quadratic",
+        "mesh_options": {"h": "element size", "quad": "quadrilaterals (2D) or hexahedra (3D)",
+                         "order": "1 linear, 2 quadratic",
+                         "serendipity": "with quad and order 2: true quad8/hex20 (default), false quad9 (2D)",
                          "refine": "[{near, size, dist}] local refinement",
                          "adaptive": "{target_rel_error, max_cycles, h_min, h_max}: error-driven adaptive "
-                                     "analysis, 2D and 3D, linear elements"},
+                                     "analysis, 2D and 3D, triangles/tetrahedra of order 1 or 2 "
+                                     "(SPR error estimator for quadratic elements)"},
+        "solver": "{method: direct (default) | amg (CG + algebraic multigrid, pyamg; large 3D models) | "
+                  "petsc | cg | auto}",
         "load_types": {"force": "total force vector distributed over a node set",
-                       "traction": "surface traction (force per area) on a boundary"},
+                       "traction": "surface traction (force per area) on a boundary",
+                       "pressure": "{set, value}: normal pressure on a boundary (positive into the body)"},
         "load_cases": "instead of 'loads' (topology optimization only): [{name, weight, loads, "
                       "boundary_conditions (optional)}]; the objective is the weighted sum of compliances",
         "analysis": {"static": "default", "modal": "natural frequencies and mode shapes; analysis "
-                                                  "{type: modal, n_modes}; needs material.rho"},
+                                                  "{type: modal, n_modes}; needs material.rho",
+                     "heat": "steady heat conduction; material.k; section thermal {temperatures: [{set, "
+                             "value}], loads: [{type: flux, set, q} | {type: convection, set, h, T_inf} | "
+                             "{type: source, Q, region?}]}; no boundary_conditions needed",
+                     "transient_heat": "theta-method; analysis {dt, n_steps, theta (1), T0, save_every}; "
+                                       "material.rho and cp",
+                     "thermal_stress": "steady conduction then static analysis with alpha (T - T_ref); "
+                                       "material.alpha, analysis.T_ref",
+                     "dynamic": "Newmark (average acceleration); analysis {dt, n_steps, amplitude {type: step|"
+                                "ramp (t_ramp)|sine (frequency)|pulse (duration)}, rayleigh [a0, a1] or "
+                                "damping_ratio + damping_frequencies [f1, f2], save_every}; needs rho",
+                     "harmonic": "frequency response; analysis {frequencies: list or {min, max, n}, rayleigh or "
+                                 "damping_ratio, loss_factor}; needs rho",
+                     "nonlinear": "model hyperelastic (large deformation, neo-Hookean, 2D plane strain) or "
+                                  "plastic (J2, material.sigma_y and H, 3D or plane strain); analysis {n_steps, "
+                                  "load_factors, max_iter, tol}"},
         "optimization": {
             "topology": "method 'simp' (default): SIMP + density filter + OC; keys volfrac, penal, rmin, "
                         "max_iter, passive_solid, passive_void; projection true (Heaviside, with beta, "
@@ -227,13 +251,14 @@ async def validate_project(project: dict) -> dict:
 
 
 @server.tool()
-async def mesh_geometry(geometry: dict, h: float, quad: bool = False) -> dict:
+async def mesh_geometry(geometry: dict, h: float, quad: bool = False, order: int = 1) -> dict:
     """Mesh a geometry spec (e.g. {"type": "bracket"}) with element size h and return mesh
-    statistics: element type, node/element/DOF counts and the named sets."""
+    statistics: element type, node/element/DOF counts and the named sets. quad: quadrilaterals
+    (2D) or hexahedra (3D); order 2: quadratic elements."""
     from . import mesh as M
     p = {"geometry": copy.deepcopy(geometry)}
     _check_cad_path(p)
-    m = await _in_thread(lambda: M.generate(p["geometry"], h=h, quad=quad))
+    m = await _in_thread(lambda: M.generate(p["geometry"], h=h, quad=quad, order=order))
     return m.summary()
 
 

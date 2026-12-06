@@ -1,0 +1,85 @@
+{
+  "metrics": {
+    "uniaxial": {
+      "stretch": 1.6,
+      "nominal_stress": 4.369712054244249,
+      "exact": 4.369712054346411,
+      "rel_error": 2.3379520541766396e-11,
+      "newton_iterations": [
+        3,
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    "elastica": {
+      "1.0": {
+        "w_over_L": 0.3017264546457377,
+        "u_over_L": 0.05643096625638032,
+        "ref_w": 0.30172,
+        "ref_u": 0.05643,
+        "err_w": 6.454645737730136e-06,
+        "err_u": 9.662563803178315e-07,
+        "converged": true,
+        "newton_iterations": 35
+      },
+      "2.0": {
+        "w_over_L": 0.49346115848133626,
+        "u_over_L": 0.16062911311096978,
+        "ref_w": 0.49346,
+        "ref_u": 0.16064,
+        "err_w": 1.1584813362497393e-06,
+        "err_u": 1.0886889030226055e-05,
+        "converged": true,
+        "newton_iterations": 64
+      },
+      "5.0": {
+        "w_over_L": 0.7138026652717946,
+        "u_over_L": 0.387580938087323,
+        "ref_w": 0.71379,
+        "ref_u": 0.38763,
+        "err_w": 1.2665271794554123e-05,
+        "err_u": 4.9061912676950925e-05,
+        "converged": true,
+        "newton_iterations": 124
+      },
+      "10.0": {
+        "w_over_L": 0.8106506051147029,
+        "u_over_L": 0.5549165203279398,
+        "ref_w": 0.81061,
+        "ref_u": 0.555,
+        "err_w": 4.060511470282968e-05,
+        "err_u": 8.347967206023821e-05,
+        "converged": true,
+        "newton_iterations": 204
+      }
+    }
+  },
+  "figures": [
+    "docs/benchmarks/hyperelastic_elastica.png"
+  ],
+  "passed": true,
+  "criterion": "uniaxial nominal stress exact (< 1e-8) with quadratic Newton convergence (<= 6 iterations); elastica tip displacements within 0.002 L of Mattiasson's values",
+  "name": "fem_hyperelastic",
+  "group": "FEM",
+  "description": "Geometrically nonlinear analysis (total Lagrangian, neo-Hookean): homogeneous uniaxial stretch of a cube (exact nominal stress) and the large-deflection cantilever under an end load (elastica; reference values of Mattiasson 1981 for P L^2 / EI = 1, 2, 5, 10).",
+  "runtime_s": 2.908,
+  "provenance": {
+    "osop_version": "0.7.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T17:03:53",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "c2c68ad"
+  }
+}

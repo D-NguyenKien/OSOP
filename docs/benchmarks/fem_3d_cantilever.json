@@ -38,16 +38,56 @@
         0.009249093544711087,
         0.00775638494352323
       ]
+    },
+    "hex8": {
+      "n_through_thickness": [
+        1,
+        2,
+        4
+      ],
+      "n_dofs": [
+        132,
+        567,
+        3075
+      ],
+      "tip_deflection": [
+        2.5911898649981473,
+        3.503147691662145,
+        3.8594480426013758
+      ],
+      "rel_error": [
+        0.3571205614553299,
+        0.13086198291516266,
+        0.04246314628060934
+      ]
+    },
+    "hex20": {
+      "n_through_thickness": [
+        1,
+        2
+      ],
+      "n_dofs": [
+        384,
+        1863
+      ],
+      "tip_deflection": [
+        3.94932981783389,
+        3.9888363638080584
+      ],
+      "rel_error": [
+        0.020163296324643903,
+        0.01036164248299046
+      ]
     }
   },
-  "criterion": "tet4: error decreases monotonically, finest error < 10% (20% quick) - linear tets are stiff in bending; tet10 on the coarsest mesh: error < 2% and below the finest tet4 error",
+  "criterion": "tet4: error decreases monotonically, finest error < 10% (20% quick) - linear tets are stiff in bending; tet10 on the coarsest mesh: error < 2% and below the finest tet4 error; structured hex8 converges monotonically; hex20 with two elements through the thickness is within 1.5% (3D clamping effects ~1% remain) and with one element already better than the finest hex8",
   "passed": true,
   "name": "fem_3d_cantilever",
   "group": "FEM",
-  "description": "3D cantilever beam (box) under end shear vs Timoshenko beam theory: convergence of the tip deflection with tet4 (stiff in bending) and accuracy of tet10 on coarse meshes.",
-  "runtime_s": 4.018,
+  "description": "3D cantilever beam (box) under end shear vs Timoshenko beam theory: convergence of the tip deflection with tet4 and hex8 (stiff in bending) and accuracy of tet10 and hex20 on coarse meshes.",
+  "runtime_s": 3.734,
   "provenance": {
-    "osop_version": "0.5.0",
+    "osop_version": "0.7.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -56,11 +96,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T13:45:11",
+    "timestamp": "2026-12-06T16:45:39",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "88b52bb"
+    "git_commit": "c2c68ad"
   }
 }

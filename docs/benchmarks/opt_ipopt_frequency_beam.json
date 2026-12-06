@@ -1,19 +1,19 @@
 {
   "metrics": {
-    "omega1_oc": 359.16544328866337,
-    "omega1_ipopt": 373.4608299071847,
-    "ratio": 1.0398016760399524,
+    "omega1_oc": 337.0547300697516,
+    "omega1_ipopt": 375.55620317019776,
+    "ratio": 1.1142291434167932,
     "frequencies_ipopt": [
-      59.43813713092999,
-      59.721848357842724,
-      75.95382807620457,
-      77.7387487858446
+      59.77162614336111,
+      59.85109349562664,
+      78.39458006217941,
+      79.11897920605541
     ],
-    "grayness_oc": 0.18879940451415608,
-    "grayness_ipopt": 0.3781636536145357,
+    "grayness_oc": 0.19239494718113678,
+    "grayness_ipopt": 0.3744016587016324,
     "iterations_ipopt": 619,
-    "volume_fraction": 0.5000703006837308,
-    "gradient_fd_error": 8.569737027240957e-07
+    "volume_fraction": 0.5000196534401677,
+    "gradient_fd_error": 8.570777999084678e-07
   },
   "figures": [
     "docs/benchmarks/ipopt_frequency_beam.png"
@@ -23,9 +23,9 @@
   "name": "opt_ipopt_frequency_beam",
   "group": "OPT",
   "description": "Clamped-clamped beam 8 x 1, V = 0.5: maximum fundamental eigenfrequency with the bound formulation (max beta, beta <= lambda_i) solved by IPOPT, against the SIMP-OC result on the same mesh; NLP gradients against finite differences.",
-  "runtime_s": 158.573,
+  "runtime_s": 144.495,
   "provenance": {
-    "osop_version": "0.5.0",
+    "osop_version": "0.7.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -34,11 +34,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T13:57:11",
+    "timestamp": "2026-12-06T17:03:49",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "88b52bb"
+    "git_commit": "c2c68ad"
   }
 }

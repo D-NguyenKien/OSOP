@@ -6,7 +6,7 @@
 CAD -> Mesh -> FEM -> Optimization -> Adaptive Mesh -> Results.
 """
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 __author__ = "D. Nguyen Kien"
 __affiliation__ = ("School of Mechanical and Automotive Engineering, "
                    "Hanoi University of Industry (HaUI), Hanoi, Vietnam")

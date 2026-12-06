@@ -1,0 +1,11 @@
+{
+  "name": "cantilever_dynamic",
+  "description": "Cantilever under a suddenly applied end load: Newmark time integration with 2% Rayleigh damping",
+  "geometry": {"type": "rectangle", "L": 100.0, "H": 10.0},
+  "mesh": {"h": 2.5, "quad": true, "order": 2},
+  "material": {"E": 70000, "nu": 0.33, "rho": 2.7e-9, "thickness": 5.0, "name": "aluminium (MPa, mm, t/mm^3)"},
+  "boundary_conditions": [{"set": "left"}],
+  "loads": [{"type": "traction", "set": "right", "vector": [0, -2.0]}],
+  "analysis": {"type": "dynamic", "dt": 2e-5, "n_steps": 300, "amplitude": {"type": "step"},
+               "damping_ratio": 0.02, "damping_frequencies": [800, 5000], "save_every": 2}
+}

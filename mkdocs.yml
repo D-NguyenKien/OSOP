@@ -67,6 +67,7 @@ nav:
       - Project file reference: user-guide/project-file.md
       - Geometry and meshing: user-guide/geometry-and-meshing.md
       - Finite element analysis: user-guide/analysis.md
+      - Heat, dynamics and nonlinear analysis: user-guide/physics.md
       - Optimization: user-guide/optimization.md
       - Adaptive mesh refinement: user-guide/adaptive.md
       - Command-line interface: user-guide/cli.md

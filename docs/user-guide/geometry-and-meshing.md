@@ -38,6 +38,9 @@ An entity of the boundary dimension (edges in 2D, faces in 3D) joins the group w
 | `tet4` | 3D geometries (default) |
 | `tri6` | 2D with `"order": 2` (quadratic triangle) |
 | `tet10` | 3D with `"order": 2` (quadratic tetrahedron) |
+| `hex8` | 3D with `"quad": true` (all-hexahedral mesh: each tetrahedron is split into four hexahedra) |
+| `quad8`, `hex20` | `"quad": true, "order": 2` (serendipity quadrilateral / brick) |
+| `quad9` | 2D with `"quad": true, "order": 2, "serendipity": false` (Lagrange quadrilateral) |
 | `bar2` | `truss` |
 | `beam2` | `frame` |
 
@@ -49,7 +52,15 @@ An entity of the boundary dimension (edges in 2D, faces in 3D) joins the group w
 
 Quadratic elements are far more accurate per DOF in bending and around stress concentrations. On the 3D cantilever benchmark, tet10 on the coarsest mesh has a 0.9% error, while tet4 on a mesh with about 6× more DOF still has 5.6%.
 
-Node ordering follows VTK and CalculiX (C3D10, CPS6), so `results.vtu` opens directly in ParaView and the CalculiX cross-check works unchanged.
+Node ordering follows VTK and CalculiX (CPS6, CPS8, C3D8, C3D10, C3D20), so `results.vtu` opens directly in ParaView and the CalculiX cross-check works unchanged.
+
+### Hexahedral meshes
+
+For general 3D geometry, Gmsh builds an all-hexahedral mesh by splitting every tetrahedron into four hexahedra; OSOP enlarges the internal tetrahedron size so that the hexahedron edges are about `h`. These hexahedra are valid but less regular than a structured grid. For prismatic domains, `osop.mesh.structured_hex(nx, ny, nz, L, H, W)` gives a structured hex8 grid with node and facet sets `left/right` (x), `bottom/top` (y) and `back/front` (z).
+
+`osop.mesh.quadratic(mesh, serendipity=True)` converts a linear mesh with straight edges into a quadratic one: tri3 → tri6, tet4 → tet10, quad4 → quad8 (or quad9 with `serendipity=False`) and hex8 → hex20. Facet and node sets receive their mid-nodes.
+
+Adaptive refinement uses triangle or tetrahedron meshes.
 
 ## Mesh size control
 

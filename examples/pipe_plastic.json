@@ -1,0 +1,10 @@
+{
+  "name": "pipe_plastic",
+  "description": "Thick-walled pipe under internal pressure (plane strain, elastic-perfectly plastic J2): plastic zone spreading towards collapse",
+  "geometry": {"type": "ring", "a": 10.0, "b": 20.0},
+  "mesh": {"h": 0.8, "order": 2},
+  "material": {"E": 200000, "nu": 0.3, "plane": "strain", "sigma_y": 250.0, "H": 0.0},
+  "boundary_conditions": [{"set": "left", "components": [0]}, {"set": "bottom", "components": [1]}],
+  "loads": [{"type": "pressure", "set": "inner", "value": 190.0}],
+  "analysis": {"type": "nonlinear", "model": "plastic", "n_steps": 8}
+}

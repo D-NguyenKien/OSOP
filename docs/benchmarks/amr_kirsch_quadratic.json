@@ -1,0 +1,164 @@
+{
+  "metrics": {
+    "tri6_2d": {
+      "adaptive": [
+        {
+          "cycle": 0,
+          "n_dofs": 660,
+          "n_elements": 149,
+          "est_rel_error": 0.03560940526485573,
+          "compliance": 25.933291330554475,
+          "exact_rel_error": 0.026302917514546803,
+          "effectivity": 1.3542123334318923,
+          "time_s": 0.04387685500023508
+        },
+        {
+          "cycle": 1,
+          "n_dofs": 4446,
+          "n_elements": 1074,
+          "est_rel_error": 0.0023349300922820113,
+          "compliance": 25.95068600038796,
+          "exact_rel_error": 0.0024239860651671455,
+          "effectivity": 0.9632602662102624,
+          "time_s": 0.19087508600023284
+        },
+        {
+          "cycle": 2,
+          "n_dofs": 15106,
+          "n_elements": 3702,
+          "est_rel_error": 0.00027986555751353975,
+          "compliance": 25.95083727911379,
+          "exact_rel_error": 0.0002823320710125737,
+          "effectivity": 0.9912637844203304,
+          "time_s": 0.6686575960002301
+        },
+        {
+          "cycle": 3,
+          "n_dofs": 22398,
+          "n_elements": 5504,
+          "est_rel_error": 0.0001775587103076105,
+          "compliance": 25.95083853612958,
+          "exact_rel_error": 0.00017832467507626623,
+          "effectivity": 0.9957046616948113,
+          "time_s": 1.2430260929995711
+        }
+      ],
+      "uniform": [
+        {
+          "h": 0.4,
+          "n_dofs": 1662,
+          "exact_rel_error": 0.013024039062870148
+        },
+        {
+          "h": 0.2,
+          "n_dofs": 5966,
+          "exact_rel_error": 0.003815830023557072
+        },
+        {
+          "h": 0.1,
+          "n_dofs": 23242,
+          "exact_rel_error": 0.0011152776351294844
+        },
+        {
+          "h": 0.05,
+          "n_dofs": 91418,
+          "exact_rel_error": 0.00029254635662285356
+        }
+      ],
+      "uniform_dofs_for_same_error": 156901.50654331376,
+      "dof_saving_factor": 7.005157002558879,
+      "effectivity_range": [
+        0.9632602662102624,
+        0.9957046616948113
+      ]
+    },
+    "tet10_3d": {
+      "adaptive": [
+        {
+          "cycle": 0,
+          "n_dofs": 3558,
+          "n_elements": 550,
+          "est_rel_error": 0.02207767353394963,
+          "compliance": 11.811121590895958,
+          "exact_rel_error": 0.02358411021704057,
+          "effectivity": 0.9360914086793707,
+          "time_s": 0.48064691299987317
+        },
+        {
+          "cycle": 1,
+          "n_dofs": 11322,
+          "n_elements": 1966,
+          "est_rel_error": 0.004274137880972487,
+          "compliance": 11.81741949774723,
+          "exact_rel_error": 0.00479235136421581,
+          "effectivity": 0.8918644533943882,
+          "time_s": 2.528352551000353
+        },
+        {
+          "cycle": 2,
+          "n_dofs": 14661,
+          "n_elements": 2616,
+          "est_rel_error": 0.002619218917128909,
+          "compliance": 11.81759566066729,
+          "exact_rel_error": 0.0028323870080922526,
+          "effectivity": 0.9247385236369118,
+          "time_s": 3.64389103800022
+        }
+      ],
+      "uniform": [
+        {
+          "h": 0.8,
+          "n_dofs": 3558,
+          "exact_rel_error": 0.02358411021704057
+        },
+        {
+          "h": 0.5,
+          "n_dofs": 5577,
+          "exact_rel_error": 0.014780296140058411
+        },
+        {
+          "h": 0.35,
+          "n_dofs": 11352,
+          "exact_rel_error": 0.009728562307281814
+        },
+        {
+          "h": 0.25,
+          "n_dofs": 25515,
+          "exact_rel_error": 0.006518262398197819
+        }
+      ],
+      "uniform_dofs_for_same_error": 82391.0292224386,
+      "dof_saving_factor": 5.619741437994585,
+      "effectivity_range": [
+        0.8918644533943882,
+        0.9247385236369118
+      ]
+    }
+  },
+  "figures": [
+    "docs/benchmarks/amr_kirsch_quadratic.png"
+  ],
+  "criterion": "for tri6 and tet10, uniform quadratic refinement needs > 2x more DOF for the same exact error; SPR effectivity in [0.8, 1.25] (2D) and [0.7, 1.3] (3D) after the first cycle",
+  "passed": true,
+  "name": "amr_kirsch_quadratic",
+  "group": "AMR",
+  "description": "Error-driven AMR with quadratic elements: tri6 on the 2D Kirsch plate and tet10 on the thick 3D plate (plane strain, exact Kirsch solution). ZZ estimator with superconvergent patch recovery (SPR), equidistribution with the h^(2 + dim/2) element error model, vs uniform quadratic meshes, measured with the EXACT energy error.",
+  "runtime_s": 31.305,
+  "provenance": {
+    "osop_version": "0.7.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T16:54:38",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "c2c68ad"
+  }
+}

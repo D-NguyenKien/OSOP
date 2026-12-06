@@ -1,0 +1,58 @@
+{
+  "metrics": {
+    "n_dofs": 107163,
+    "n_elements": 32000,
+    "t_assemble": 5.109992820000116,
+    "tip_deflection": 0.6586669612355618,
+    "solvers": {
+      "direct": {
+        "wall_s": 357.4502326510001,
+        "t_solve": 356.68036479199964,
+        "method": "direct"
+      },
+      "amg": {
+        "wall_s": 5.663162759999977,
+        "t_solve": 5.033097120000093,
+        "method": "amg",
+        "t_setup": 2.7605625340002007,
+        "iterations": 19,
+        "levels": 3,
+        "operator_complexity": 1.1515134406355931,
+        "rel_diff_to_direct": 6.768531617319208e-12
+      },
+      "petsc": {
+        "wall_s": 6.226936193999791,
+        "t_solve": 5.420731815000181,
+        "method": "petsc",
+        "iterations": 20,
+        "rel_diff_to_direct": 9.945860734955117e-11
+      }
+    },
+    "pyamg": true,
+    "petsc": true,
+    "amg_speedup": 70.8669744072002
+  },
+  "passed": true,
+  "criterion": "iterative solutions within 1e-6 of the direct solution; full run: > 1e5 DOF and AMG-preconditioned CG faster than the direct solver",
+  "name": "fem_large_model_solvers",
+  "group": "FEM",
+  "description": "Solvers for large 3D models: structured hex8 cantilever with more than 1e5 DOF (full run; 4e4 quick) solved by the sparse direct solver (SuperLU), by CG preconditioned with smoothed-aggregation algebraic multigrid (pyamg, rigid body modes as near-null space) and, when petsc4py is installed, by PETSc CG + GAMG. Same solution, wall-clock times and iteration counts.",
+  "runtime_s": 374.967,
+  "provenance": {
+    "osop_version": "0.7.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T16:51:54",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "c2c68ad"
+  }
+}

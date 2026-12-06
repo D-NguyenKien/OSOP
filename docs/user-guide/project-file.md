@@ -20,11 +20,13 @@ A project file is a JSON document that fully describes one run. You can run it w
 | `name` | no | run name (default: the file name) |
 | `geometry` | yes | the part; see [Geometry and meshing](geometry-and-meshing.md) |
 | `mesh` | no | meshing controls (ignored for `truss` and `frame`) |
-| `material` | yes | linear elastic isotropic material |
-| `boundary_conditions` | yes | prescribed displacements |
-| `loads` | yes* | forces or tractions (*not needed for modal analysis and frequency optimization) |
+| `material` | yes | isotropic material (elastic, thermal and plastic properties) |
+| `boundary_conditions` | yes* | prescribed displacements (*not needed for heat conduction) |
+| `loads` | yes* | forces, tractions or pressures (*not needed for modal analysis, heat conduction and frequency optimization) |
 | `load_cases` | no | several load cases instead of `loads` (topology optimization only) |
-| `analysis` | no | `{"type": "static"}` (default) or `{"type": "modal", "n_modes": 6}` |
+| `analysis` | no | `{"type": "static"}` (default), `"modal"`, or one of the analyses of [Heat, dynamics and nonlinear analysis](physics.md) |
+| `thermal` | no* | temperatures and heat loads (*required by the heat and thermal-stress analyses) |
+| `solver` | no | `{"method": "direct" \| "amg" \| "petsc" \| "cg" \| "auto"}` for static analyses |
 | `optimization` | no | without it, OSOP runs the analysis only |
 
 ## `mesh`
@@ -32,10 +34,11 @@ A project file is a JSON document that fully describes one run. You can run it w
 | Key | Default | Description |
 |---|---|---|
 | `h` | 1.0 | global target element size |
-| `quad` | false | 2D only: quadrilateral elements (quad4) instead of triangles (tri3) |
+| `quad` | false | quadrilaterals (quad4) instead of triangles in 2D; hexahedra (hex8) instead of tetrahedra in 3D |
 | `refine` | – | list of local refinements `{"near": SET, "size": s, "dist": d, "dist_min": d0}`. The size is `s` within `dist_min` of the boundary `SET` and grows to `h` at distance `dist`. |
 | `h_min` | – | lower bound on the element size |
-| `order` | 1 | 1: linear elements (tri3, quad4, tet4). 2: quadratic elements (tri6, tet10), with mid-nodes placed on the curved CAD boundary. Not combined with `quad`. |
+| `order` | 1 | 1: linear elements (tri3, quad4, tet4, hex8). 2: quadratic elements (tri6, tet10; with `quad`: quad8, hex20), with mid-nodes placed on the curved CAD boundary. |
+| `serendipity` | true | with `quad` and `order` 2: true gives quad8/hex20, false gives the 9-node quad9 (2D only) |
 | `adaptive` | – | analysis only: error-driven adaptive refinement `{"target_rel_error": 0.02, "max_cycles": 6, "h_min": ..., "h_max": ...}` (2D and 3D, linear elements); see [Adaptive mesh refinement](adaptive.md) |
 
 ## `material`
@@ -48,6 +51,8 @@ A project file is a JSON document that fully describes one run. You can run it w
 | `thickness` | 1 | 2D: plate thickness. Truss: default bar area. |
 | `plane` | `"stress"` | 2D: `"stress"` or `"strain"` |
 | `name` | `"material"` | label |
+| `k`, `cp`, `alpha` | 0 | thermal conductivity, specific heat capacity, thermal expansion coefficient |
+| `sigma_y`, `H` | 0 | yield stress and linear isotropic hardening modulus (J2 plasticity) |
 
 ## `boundary_conditions`
 
@@ -63,6 +68,7 @@ A list of entries of the form `{"set": "left", "components": [0, 1], "value": 0.
 |---|---|---|
 | `force` | `set`, `vector` | a **total** force vector, divided equally over the nodes of a node set |
 | `traction` | `set`, `vector` | a traction (force per unit area, or per unit length × thickness in 2D), integrated over a boundary facet set |
+| `pressure` | `set`, `value` | a pressure normal to a boundary facet set (positive into the body) |
 
 For a `frame`, `force` loads are `[Fx, Fy]` or `[Fx, Fy, Mz]` per node of the set (not divided).
 
@@ -83,8 +89,17 @@ For a `frame`, `force` loads are `[Fx, Fy]` or `[Fx, Fy, Mz]` per node of the se
 
 | Key | Default | Description |
 |---|---|---|
-| `type` | `"static"` | `"static"` or `"modal"` (natural frequencies; needs `material.rho`; not combined with `optimization`) |
+| `type` | `"static"` | `"static"`, `"modal"` (natural frequencies; needs `material.rho`), `"heat"`, `"transient_heat"`, `"thermal_stress"`, `"dynamic"`, `"harmonic"` or `"nonlinear"`. Analyses other than static are not combined with `optimization`. |
 | `n_modes` | 6 | modal: number of modes |
+| `dt`, `n_steps`, `save_every` | – | transient_heat, dynamic: time step, number of steps, output interval |
+| `theta`, `T0` | 1, 0 | transient_heat: θ-method parameter, initial temperature |
+| `T_ref` | 0 | thermal_stress: stress-free temperature |
+| `amplitude` | step | dynamic: `{"type": "step" \| "ramp" \| "sine" \| "pulse", ...}` |
+| `rayleigh` or `damping_ratio` + `damping_frequencies` | none | dynamic, harmonic: Rayleigh damping |
+| `frequencies`, `loss_factor` | –, 0 | harmonic: list or `{"min", "max", "n"}` (Hz); structural loss factor |
+| `model`, `n_steps`, `load_factors`, `max_iter`, `tol` | hyperelastic, 10 | nonlinear: `"hyperelastic"` or `"plastic"`; load stepping and Newton controls |
+
+The `thermal` section and each analysis are described in [Heat, dynamics and nonlinear analysis](physics.md).
 
 ## `optimization`
 

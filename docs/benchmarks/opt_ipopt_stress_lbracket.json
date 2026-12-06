@@ -26,9 +26,9 @@
   "name": "opt_ipopt_stress_lbracket",
   "group": "OPT",
   "description": "Hard stress constraints with IPOPT on the L-bracket (load on a solid pad): (a) minimum compliance at V <= 0.5 (Heaviside projection); (b) the same with max von Mises <= 60 (p-norm with adaptive normalisation, Heaviside projection); (c) minimum volume with max von Mises <= 60 (projection, move limit 0.2). NLP gradients against finite differences.",
-  "runtime_s": 256.02,
+  "runtime_s": 241.02,
   "provenance": {
-    "osop_version": "0.5.0",
+    "osop_version": "0.7.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -37,11 +37,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T13:54:33",
+    "timestamp": "2026-12-06T17:01:25",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "88b52bb"
+    "git_commit": "c2c68ad"
   }
 }

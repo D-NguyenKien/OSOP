@@ -1,6 +1,6 @@
 # Finite element analysis
 
-OSOP solves linear elastostatics, \(K u = F\), with displacement-based elements and vectorized assembly.
+OSOP solves linear elastostatics, \(K u = F\), with displacement-based elements and vectorized assembly. Heat conduction, thermal stress, dynamics and nonlinear statics are described in [Heat, dynamics and nonlinear analysis](physics.md).
 
 ## Elements and integration
 
@@ -11,6 +11,10 @@ OSOP solves linear elastostatics, \(K u = F\), with displacement-based elements 
 | `tet4` | 1 point | constant strain. Stiff in bending, so use a finer mesh through the thickness or tet10. |
 | `tri6` | 3 points | quadratic, isoparametric (curved edges); energy error converges as h² |
 | `tet10` | 4 points | quadratic, isoparametric; recommended for 3D bending and stress concentrations |
+| `quad8` | 3 × 3 Gauss | serendipity quadratic quadrilateral, isoparametric |
+| `quad9` | 3 × 3 Gauss | Lagrange (biquadratic) quadrilateral, isoparametric |
+| `hex8` | 2 × 2 × 2 Gauss | trilinear brick; fully integrated, so stiff in bending (like quad4) |
+| `hex20` | 3 × 3 × 3 Gauss | serendipity quadratic brick; one element through the thickness already gives a 2% beam deflection error |
 | `bar2` | exact | axial truss bar; the area comes from `thickness` or the design variables |
 | `beam2` | exact | plane Euler–Bernoulli frame member, 3 DOF per node (see [plane frames](#plane-frames)) |
 
@@ -21,10 +25,23 @@ OSOP solves linear elastostatics, \(K u = F\), with displacement-based elements 
 - **Dirichlet** conditions are applied by elimination. Non-zero prescribed values are supported, and **reactions** are returned.
 - A **force** load is a total force divided equally over the nodes of a set.
 - A **traction** load is integrated over boundary facets (straight or curved, linear or quadratic) with Gauss quadrature, so it is consistent on graded meshes and quadratic elements.
+- A **pressure** load acts along the outward normal of the facets (p > 0 pushes into the body).
 
 ## Solver
 
-`osop.fem.solve(mesh, material, loadcase, method="direct")` uses a sparse direct solver (SuperLU). `method="cg"` uses conjugate gradients with a Jacobi preconditioner, which needs less memory for large 3D models. The result holds:
+`osop.fem.solve(mesh, material, loadcase, method=...)` offers:
+
+| Method | Solver | Use |
+|---|---|---|
+| `direct` (default) | sparse LU (SuperLU) | 2D up to about 1e6 DOF, 3D up to about 5e4 DOF |
+| `amg` | conjugate gradients preconditioned by smoothed-aggregation algebraic multigrid (pyamg), with the rigid body modes as near-null space | large 3D models; optional dependency `pip install osop[amg]` |
+| `petsc` | PETSc CG + GAMG through petsc4py | very large models; optional (petsc4py) |
+| `cg` | CG with a Jacobi preconditioner | low memory, slow convergence |
+| `auto` | `direct` below 4e5 free DOF in 2D and 3e4 in 3D, otherwise `amg` (or `petsc`) | |
+
+On the `fem_large_model_solvers` benchmark (hex8 cantilever, 107 163 DOF), AMG-preconditioned CG converges in 19 iterations and solves in **5.0 s** (setup 2.8 s), against 357 s for the direct solver, with the same solution; PETSc CG + GAMG takes 5.4 s (20 iterations). In a project file, set `"solver": {"method": "amg"}`; the iteration counts appear in the results under `solver`.
+
+The result holds:
 
 | Field | Description |
 |---|---|
@@ -49,7 +66,7 @@ vm_nodes = nodal_average(mesh, vm)            # smoothed values for plotting
 
 `"analysis": {"type": "modal", "n_modes": 6}` computes natural frequencies and mode shapes of \(K\phi = \omega^2 M\phi\) with the supports of `boundary_conditions` (loads are ignored). The material needs a density `rho`.
 
-- **Mass matrix:** consistent, \(M_e = \int \rho\, N^\mathsf{T} N\, t\, dA\), for all solid elements (3×3 Gauss for quad4, exact rules for triangles and tetrahedra).
+- **Mass matrix:** consistent, \(M_e = \int \rho\, N^\mathsf{T} N\, t\, dA\), for all solid elements (4 Gauss points per direction for quadrilaterals and hexahedra, exact rules for triangles and tetrahedra).
 - **Eigensolver:** Lanczos (`scipy.sparse.linalg.eigsh`) in shift-invert mode, modes normalized to \(\phi^\mathsf{T}M\phi = 1\).
 - **Output:** `frequencies` (Hz if the units are consistent, e.g. N, mm, t/mm³ or N, m, kg/m³), `eigenvalues` \(\omega^2\), one VTU file per mode and `mode_1.png`.
 
@@ -69,9 +86,9 @@ The results are the nodal displacements, end forces and the extreme fibre stress
 ## Verification
 
 Element and solver correctness is checked by the [Benchmark Hub](../benchmarks.md):
-- patch tests are exact to round-off: a linear field for tri3, quad4 and tet4, and a quadratic pure-bending field for tri6 and tet10;
-- convergence against the Timoshenko–Goodier cantilever (rate 1 for tri3/quad4 and 2 for tri6) and the Kirsch plate;
-- a cross-check against **CalculiX**: the same 3D tet4 and tet10 (C3D10) meshes agree to < 1e-5 relative.
+- patch tests are exact to round-off: a linear field for every element (also on curved quad8/quad9 and unstructured hex8/hex20 meshes), and a quadratic pure-bending field for tri6, tet10 and, on affine grids, quad8, quad9 and hex20;
+- convergence against the Timoshenko–Goodier cantilever (rate 1 for tri3/quad4 and 2 for tri6, quad8 and quad9) and the Kirsch plate;
+- a cross-check against **CalculiX**: the same 3D tet4, tet10 (C3D10), hex8 (C3D8) and hex20 (C3D20) meshes agree to < 1e-5 relative.
 
 !!! warning "Stress singularities"
     Peak stresses at re-entrant corners and point supports do not converge as the mesh is refined. Read stresses away from singular points, or use fillets.

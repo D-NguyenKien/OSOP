@@ -18,7 +18,7 @@ from . import io, viz
 from . import mesh as M
 from .benchmarks.registry import provenance
 from .fem import element_stress, nodal_average, solve, von_mises
-from .model import DirichletBC, LoadCase, Material, Mesh, NodalLoad, TractionLoad
+from .model import DirichletBC, LoadCase, Material, Mesh, NodalLoad, PressureLoad, TractionLoad
 
 
 def load_project(path: str) -> dict:
@@ -36,7 +36,8 @@ def build_mesh(project: dict) -> Mesh:
         return m
     ms = project.get("mesh", {})
     return M.generate(g, h=ms.get("h", 1.0), quad=ms.get("quad", False), refine=ms.get("refine"),
-                      h_min=ms.get("h_min"), order=ms.get("order", 1))
+                      h_min=ms.get("h_min"), order=ms.get("order", 1),
+                      serendipity=ms.get("serendipity", True))
 
 
 def build_material(project: dict) -> Material:
@@ -89,6 +90,8 @@ def _single_loadcase_fn(bcs_spec, loads_spec):
                 loads.append(NodalLoad(mesh.node_sets[ld["set"]], np.array(ld["vector"], float)))
             elif ld["type"] == "traction":
                 loads.append(TractionLoad(mesh.facet_sets[ld["set"]], np.array(ld["vector"], float)))
+            elif ld["type"] == "pressure":
+                loads.append(PressureLoad(mesh.facet_sets[ld["set"]], float(ld["value"])))
             else:
                 raise ValueError(f"unknown load type {ld['type']}")
         return LoadCase(bcs=bcs, loads=loads)
@@ -203,7 +206,7 @@ def _run_frame(project: dict, outdir: str, step) -> dict:
 
 
 OPTIMIZATION_TYPES = ("topology", "shape_rbf", "sizing", "frame_sizing")
-LOAD_TYPES = ("force", "traction")
+LOAD_TYPES = ("force", "traction", "pressure")
 SIMP_KEYS = ("volfrac", "penal", "rmin", "move", "max_iter", "tol", "filter", "projection",
              "beta", "beta_max", "beta_interval", "eta", "ctol")
 BESO_KEYS = ("volfrac", "er", "ar_max", "rmin", "penal", "xmin", "tau", "max_iter")
@@ -216,7 +219,8 @@ TOPOLOGY_OBJECTIVES = ("compliance", "stress", "frequency")
 NLP_OBJECTIVES = ("compliance", "volume", "stress", "frequency")
 NLP_KEYS = ("objective", "constraints", "penal", "rmin", "projection", "beta", "beta_max", "eta", "pnorm", "q",
             "n_modes", "outer", "inner_iter", "tol", "outer_tol", "scale", "x0")
-ANALYSIS_TYPES = ("static", "modal")
+ANALYSIS_TYPES = ("static", "modal", "heat", "transient_heat", "thermal_stress", "dynamic", "harmonic",
+                  "nonlinear")
 
 
 def _nlp_options(opt: dict, method: str):
@@ -251,7 +255,7 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
     for key in ("geometry", "material"):
         if key not in project:
             errors.append(f"missing required section '{key}'")
-    if not _all_bcs(project):
+    if not _all_bcs(project) and project.get("analysis", {}).get("type") not in ("heat", "transient_heat"):
         errors.append("no boundary_conditions: the structure would be unconstrained")
     if project.get("geometry", {}).get("type") == "frame":
         summary = _validate_frame(project, errors, warnings)
@@ -269,6 +273,9 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
             errors.append("analysis 'modal' cannot be combined with an optimization")
         if float(project.get("material", {}).get("rho", 0.0)) <= 0:
             errors.append("modal analysis needs a positive material density rho")
+    elif an != "static":
+        from .physics_workflow import validate_physics
+        validate_physics(project, project["analysis"], errors, warnings)
     if opt is not None and opt.get("type") not in OPTIMIZATION_TYPES:
         errors.append(f"optimization.type must be one of {OPTIMIZATION_TYPES}")
     for ld in _all_loads(project):
@@ -279,14 +286,19 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
             build_material(project)
         except TypeError as exc:
             errors.append(f"invalid material: {exc}")
+    from .fem.solver import SOLVERS
+    if project.get("solver", {}).get("method", "direct") not in SOLVERS:
+        errors.append(f"solver.method must be one of {SOLVERS}")
     ms = project.get("mesh", {})
     if ms.get("order", 1) not in (1, 2):
         errors.append("mesh.order must be 1 (linear) or 2 (quadratic)")
     elif ms.get("order", 1) == 2:
-        if ms.get("quad"):
-            errors.append("quadratic elements are triangles/tetrahedra: mesh.quad must be false with order 2")
-        if "adaptive" in ms or (opt or {}).get("adaptive"):
-            errors.append("adaptive refinement uses linear elements: set mesh.order to 1")
+        if not isinstance(ms.get("serendipity", True), bool):
+            errors.append("mesh.serendipity must be true (quad8/hex20) or false (quad9)")
+        if (opt or {}).get("adaptive"):
+            errors.append("adaptive topology optimization uses linear elements: set mesh.order to 1")
+    if ("adaptive" in ms or (opt or {}).get("adaptive")) and ms.get("quad"):
+        errors.append("adaptive refinement remeshes with triangles / tetrahedra: mesh.quad must be false")
     if "adaptive" in ms:
         try:
             from .amr.adapt import AMROptions
@@ -368,11 +380,24 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
             if s not in mesh.node_sets:
                 errors.append(f"boundary condition set '{s}' not found; available: {sorted(mesh.node_sets)}")
     for ld in _all_loads(project):
-        sets = mesh.facet_sets if ld["type"] == "traction" else mesh.node_sets
+        sets = mesh.facet_sets if ld["type"] in ("traction", "pressure") else mesh.node_sets
         if ld.get("set") not in sets:
             errors.append(f"load set '{ld.get('set')}' not found; available: {sorted(sets)}")
+        elif ld["type"] == "pressure":
+            if "value" not in ld:
+                errors.append(f"pressure load on '{ld['set']}' needs 'value'")
         elif len(ld.get("vector", [])) != mesh.dim:
             errors.append(f"load vector on '{ld['set']}' must have {mesh.dim} components")
+    th = project.get("thermal", {})
+    for t in th.get("temperatures", []):
+        for s in (t["set"] if isinstance(t["set"], list) else [t["set"]]):
+            if s not in mesh.node_sets:
+                errors.append(f"temperature set '{s}' not found; available: {sorted(mesh.node_sets)}")
+    for ld in th.get("loads", []):
+        if ld.get("type") in ("flux", "convection"):
+            for s in (ld["set"] if isinstance(ld["set"], list) else [ld["set"]]):
+                if s not in mesh.facet_sets:
+                    errors.append(f"thermal load set '{s}' not found; available: {sorted(mesh.facet_sets)}")
     if opt is not None:
         for key in ("passive_solid", "passive_void"):
             for n in opt.get(key, []):
@@ -424,11 +449,16 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
         from .amr.adapt import AMROptions, adaptive_fem
         a = project["mesh"]["adaptive"]
         step(f"adaptive analysis (target relative error {a.get('target_rel_error', 0.02)})")
-        hist = adaptive_fem(project["geometry"], project["mesh"].get("h", 1.0), mat, lcf, AMROptions(**a))
+        hist = adaptive_fem(project["geometry"], project["mesh"].get("h", 1.0), mat, lcf,
+                            AMROptions(**{"order": project["mesh"].get("order", 1), **a}))
         mesh = hist[-1]["mesh"]
         summary["final_mesh"] = mesh.summary()
         results["cycles"] = [{k: v for k, v in r.items() if k not in ("mesh", "u")} for r in hist]
         res = solve(mesh, mat, lcf(mesh))
+    elif opt is None and project.get("analysis", {}).get("type", "static") not in ("static", "modal"):
+        from .physics_workflow import run_physics
+        results.update(run_physics(project, mesh, mat, lcf, outdir, step))
+        return _finish(project, outdir, summary, results, log, t0, step)
     elif opt is None and project.get("analysis", {}).get("type") == "modal":
         from .fem.modal import modal_analysis
         n_modes = int(project["analysis"].get("n_modes", 6))
@@ -445,8 +475,9 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
             viz.save(ax, os.path.join(outdir, "mode_1.png"))
         return _finish(project, outdir, summary, results, log, t0, step)
     elif opt is None or mesh.etype == "bar2" and opt.get("type") != "sizing":
-        step("linear static analysis")
-        res = solve(mesh, mat, lcf(mesh))
+        method = project.get("solver", {}).get("method", "direct")
+        step(f"linear static analysis (solver: {method})")
+        res = solve(mesh, mat, lcf(mesh), method=method)
     if opt is None or mesh.etype == "bar2" and opt.get("type") != "sizing":
         sig = element_stress(mesh, mat, res.u)
         vm = von_mises(sig)

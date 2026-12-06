@@ -1,0 +1,48 @@
+{
+  "metrics": {
+    "n_dofs": 170,
+    "f1": 0.05086912171066434,
+    "newmark_dt": [
+      0.3145326567854958,
+      0.1572663283927479,
+      0.07863316419637395,
+      0.039316582098186975
+    ],
+    "newmark_max_rel_error": [
+      0.0017964676254634518,
+      0.0004655625024728267,
+      0.00011915368348771735,
+      3.0390833493387934e-05
+    ],
+    "newmark_rate": 1.97111540373461,
+    "step_dynamic_amplification": 1.958717627383535,
+    "harmonic_max_rel_error": 1.559681329866489e-10,
+    "resonance_peak_f_over_f1": 1.0
+  },
+  "figures": [
+    "docs/benchmarks/dynamics_cantilever.png"
+  ],
+  "passed": true,
+  "criterion": "Newmark rate > 1.8 (theory 2); step-load amplification in [1.85, 2.05] (theory 2 for the undamped fundamental mode); harmonic response equals modal superposition (< 1e-8); resonance peak within 3% of f1",
+  "name": "fem_dynamics",
+  "group": "FEM",
+  "description": "Structural dynamics of a cantilever (quad8): Newmark average-acceleration integration of a smooth load pulse against the exact modal superposition of the same discrete system (second-order convergence in dt); step load (dynamic amplification ~2); harmonic response with Rayleigh damping against exact modal superposition; resonance at the first natural frequency.",
+  "runtime_s": 0.408,
+  "provenance": {
+    "osop_version": "0.7.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T17:03:50",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "c2c68ad"
+  }
+}

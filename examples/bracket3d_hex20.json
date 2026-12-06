@@ -1,0 +1,9 @@
+{
+  "name": "bracket3d_hex20",
+  "description": "3D bracket plate with quadratic serendipity bricks (hex20) from Gmsh's all-hexahedral meshing",
+  "geometry": {"type": "bracket3d", "T": 8.0},
+  "mesh": {"h": 5.0, "quad": true, "order": 2},
+  "material": {"E": 70000, "nu": 0.33, "name": "aluminium (MPa, mm)"},
+  "boundary_conditions": [{"set": ["bolt1", "bolt2"], "components": [0, 1, 2]}],
+  "loads": [{"type": "traction", "set": "load", "vector": [0, -2.0, 0]}]
+}

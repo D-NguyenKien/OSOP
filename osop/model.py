@@ -13,9 +13,10 @@ from typing import Callable
 import numpy as np
 
 # number of nodes per element type
-NODES_PER_ELEMENT = {"bar2": 2, "tri3": 3, "tri6": 6, "quad4": 4, "tet4": 4, "tet10": 10}
+NODES_PER_ELEMENT = {"bar2": 2, "tri3": 3, "tri6": 6, "quad4": 4, "quad8": 8, "quad9": 9,
+                     "tet4": 4, "tet10": 10, "hex8": 8, "hex20": 20}
 # linear element with the same corners (quadratic -> linear)
-LINEAR_TYPE = {"tri6": "tri3", "tet10": "tet4"}
+LINEAR_TYPE = {"tri6": "tri3", "tet10": "tet4", "quad8": "quad4", "quad9": "quad4", "hex20": "hex8"}
 
 
 @dataclass
@@ -24,9 +25,10 @@ class Mesh:
 
     nodes      : (n_nodes, dim) coordinates
     elements   : (n_elem, nen) connectivity (0-based)
-    etype      : 'tri3' | 'tri6' | 'quad4' | 'tet4' | 'tet10' | 'bar2'
+    etype      : 'bar2' | 'tri3' | 'tri6' | 'quad4' | 'quad8' | 'quad9' | 'tet4' | 'tet10' |
+                 'hex8' | 'hex20'
     node_sets  : named node index arrays (from Gmsh physical groups)
-    facet_sets : named boundary facets (lines in 2D, triangles in 3D)
+    facet_sets : named boundary facets (lines in 2D, triangles or quadrilaterals in 3D)
     element_sets : named element index arrays (regions)
     """
 
@@ -83,7 +85,7 @@ class Mesh:
 
     def measures(self) -> np.ndarray:
         """Element length (bar), area (2D) or volume (3D)."""
-        if self.order == 2:  # isoparametric integration (curved edges are taken into account)
+        if self.order == 2 or self.etype == "hex8":  # isoparametric integration (curved edges included)
             from .fem.elements import shape_gradients
             return shape_gradients(self)[1].sum(axis=1)
         X = self.nodes[self.elements]
@@ -132,7 +134,7 @@ class Mesh:
 
 @dataclass
 class Material:
-    """Isotropic linear elastic material."""
+    """Isotropic material: linear elasticity, thermal and plasticity properties."""
 
     E: float
     nu: float
@@ -140,6 +142,19 @@ class Material:
     thickness: float = 1.0  # used by 2D elements and as area for bars
     plane: str = "stress"  # 'stress' | 'strain' (2D only)
     name: str = "material"
+    k: float = 0.0          # thermal conductivity
+    cp: float = 0.0         # specific heat capacity (per unit mass)
+    alpha: float = 0.0      # coefficient of thermal expansion
+    sigma_y: float = 0.0    # initial yield stress (J2 plasticity; 0 = elastic)
+    H: float = 0.0          # linear isotropic hardening modulus
+
+    def thermal_strain(self, dim: int) -> np.ndarray:
+        """Voigt strain produced by a unit temperature rise, including the plane-strain
+        constraint: sigma_thermal = -D @ (thermal_strain * dT)."""
+        if dim == 3:
+            return self.alpha * np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0])
+        f = 1.0 if self.plane == "stress" else 1.0 + self.nu
+        return f * self.alpha * np.array([1.0, 1.0, 0.0])
 
     def D(self, dim: int) -> np.ndarray:
         """Constitutive matrix (Voigt notation, engineering shear strain)."""
@@ -183,6 +198,15 @@ class TractionLoad:
 
     facets: np.ndarray
     traction: np.ndarray | Callable[[np.ndarray], np.ndarray]
+
+
+@dataclass
+class PressureLoad:
+    """Pressure p on boundary facets (p > 0 pushes into the body: traction -p n with the
+    outward normal n). p: constant or callable f(points (n,dim)) -> (n,)."""
+
+    facets: np.ndarray
+    p: float | Callable[[np.ndarray], np.ndarray]
 
 
 @dataclass

@@ -9,7 +9,7 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
-from ..model import DirichletBC, LoadCase, Material, Mesh, NodalLoad, TractionLoad
+from ..model import DirichletBC, LoadCase, Material, Mesh, NodalLoad, PressureLoad, TractionLoad
 from .elements import element_dofs, element_stiffness
 
 
@@ -29,8 +29,9 @@ class Assembler:
             self.Ke0 = element_stiffness(mesh, material.D(mesh.dim), material.thickness)
         self.edofs = element_dofs(mesh)
         nd = self.edofs.shape[1]
-        self.rows = np.repeat(self.edofs, nd, axis=1).ravel()
-        self.cols = np.tile(self.edofs, (1, nd)).ravel()
+        idx = np.int32 if mesh.n_dofs < 2**31 - 1 else np.int64   # halves the pattern memory
+        self.rows = np.repeat(self.edofs.astype(idx), nd, axis=1).ravel()
+        self.cols = np.tile(self.edofs.astype(idx), (1, nd)).ravel()
         self.n = mesh.n_dofs
 
     def K(self, scale: np.ndarray | None = None) -> sp.csr_matrix:
@@ -47,7 +48,7 @@ def _line_quadrature(n=2):
 
 def _facet_rule(dim: int, nfn: int):
     """Boundary-facet shape functions N (nq, nfn), reference derivatives (nq, nfn, dim-1)
-    and weights for line2/line3 (2D) and tri3/tri6 (3D) facets."""
+    and weights for line2/line3 (2D) and tri3/tri6/quad4/quad8/quad9 (3D) facets."""
     if dim == 2:
         s, w = _line_quadrature(3)
         if nfn == 2:
@@ -59,7 +60,10 @@ def _facet_rule(dim: int, nfn: int):
         else:
             raise ValueError("unsupported 2D facet")
         return N, dN[:, :, None], w
-    from .elements import _T3, reference_shape, simplex_rule
+    from .elements import _T3, gauss_rule, reference_shape, simplex_rule
+    if nfn in (4, 8, 9):
+        pts, w = gauss_rule(2, 3)
+        return (*reference_shape({4: "quad4", 8: "quad8", 9: "quad9"}[nfn], pts), w)
     if nfn == 3:
         pts, w = _T3
         return (*reference_shape("tri3", pts), w)
@@ -67,6 +71,21 @@ def _facet_rule(dim: int, nfn: int):
         pts, w = simplex_rule(2, 3)
         return (*reference_shape("tri6", pts), w)
     raise ValueError("unsupported 3D facet")
+
+
+def _outward_sign(mesh: Mesh, X: np.ndarray) -> np.ndarray:
+    """+1 / -1 per boundary facet (nodes X (nf, nfn, dim)) orienting the facet normal of
+    _facet_rule outward: the owner element is the one with the nearest centroid."""
+    from scipy.spatial import cKDTree
+    c = X.mean(axis=1)
+    _, owner = cKDTree(mesh.centroids()).query(c)
+    d = c - mesh.centroids()[owner]
+    if mesh.dim == 2:
+        t = X[:, 1] - X[:, 0]
+        n = np.stack([t[:, 1], -t[:, 0]], axis=1)
+    else:
+        n = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0])
+    return np.where(np.einsum("fd,fd->f", n, d) >= 0, 1.0, -1.0)
 
 
 def assemble_loads(mesh: Mesh, loadcase: LoadCase, thickness: float = 1.0) -> np.ndarray:
@@ -78,17 +97,25 @@ def assemble_loads(mesh: Mesh, loadcase: LoadCase, thickness: float = 1.0) -> np
             vec = np.asarray(ld.vector, float) / len(nodes)
             for c in range(dim):
                 np.add.at(F, nodes * dim + c, vec[c])
-        elif isinstance(ld, TractionLoad):
+        elif isinstance(ld, (TractionLoad, PressureLoad)):
             fac = np.asarray(ld.facets)
             X = mesh.nodes[fac]  # (nf, nfn, dim)
             N, dNr, w = _facet_rule(dim, fac.shape[1])
             T = np.einsum("qna,fnd->fqda", dNr, X)  # tangent vectors (nf, nq, dim, dim-1)
             if dim == 2:
-                jac = np.linalg.norm(T[..., 0], axis=2) * thickness
+                nvec = np.stack([T[..., 1, 0], -T[..., 0, 0]], axis=-1)
+                jac = np.linalg.norm(nvec, axis=2) * thickness
             else:
-                jac = np.linalg.norm(np.cross(T[..., 0], T[..., 1]), axis=2)
+                nvec = np.cross(T[..., 0], T[..., 1])
+                jac = np.linalg.norm(nvec, axis=2)
             pts = np.einsum("qn,fnd->fqd", N, X)
-            if callable(ld.traction):
+            if isinstance(ld, PressureLoad):
+                n = nvec / np.linalg.norm(nvec, axis=2, keepdims=True)
+                n *= _outward_sign(mesh, X)[:, None, None]
+                p = (np.asarray(ld.p(pts.reshape(-1, dim)), float).reshape(pts.shape[:2]) if callable(ld.p)
+                     else np.full(pts.shape[:2], float(ld.p)))
+                t = -p[..., None] * n
+            elif callable(ld.traction):
                 t = np.asarray(ld.traction(pts.reshape(-1, dim))).reshape(pts.shape)
             else:
                 t = np.broadcast_to(np.asarray(ld.traction, float), pts.shape)
@@ -130,30 +157,151 @@ class FEResult:
         return self.u.reshape(-1, self.mesh.dim)
 
 
+def rigid_body_modes(nodes: np.ndarray) -> np.ndarray:
+    """Rigid body modes (n_nodes*dim, 3 in 2D or 6 in 3D): translations and rotations about
+    the centroid, node-major dof ordering. Near-null space for algebraic multigrid."""
+    X = nodes - nodes.mean(axis=0)
+    n, d = X.shape
+    if d == 2:
+        B = np.zeros((n, 2, 3))
+        B[:, 0, 0] = 1
+        B[:, 1, 1] = 1
+        B[:, 0, 2], B[:, 1, 2] = -X[:, 1], X[:, 0]
+    else:
+        B = np.zeros((n, 3, 6))
+        B[:, 0, 0] = B[:, 1, 1] = B[:, 2, 2] = 1
+        B[:, 0, 3], B[:, 1, 3] = -X[:, 1], X[:, 0]      # about z
+        B[:, 1, 4], B[:, 2, 4] = -X[:, 2], X[:, 1]      # about x
+        B[:, 0, 5], B[:, 2, 5] = X[:, 2], -X[:, 0]      # about y
+    return B.reshape(n * d, -1)
+
+
+def pyamg_available() -> bool:
+    try:
+        import pyamg  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def petsc_available() -> bool:
+    try:
+        from petsc4py import PETSc  # noqa: F401
+        return True
+    except Exception:  # not installed, or built for another Python
+        return False
+
+
+SOLVERS = ("auto", "direct", "cg", "amg", "petsc")
+# above these numbers of free DOF, method "auto" switches from the sparse direct solver to
+# CG preconditioned by smoothed-aggregation AMG (fill-in of direct factorisation grows fast in 3D)
+AUTO_DIRECT_LIMIT = {2: 400_000, 3: 30_000}
+
+
+def _amg_cg(Kff, rhs, B, rtol, maxiter, info):
+    import pyamg
+    t0 = time.perf_counter()
+    ml = pyamg.smoothed_aggregation_solver(Kff, B=B, strength=("symmetric", {"theta": 0.0}),
+                                           smooth=("jacobi", {"omega": 4.0 / 3.0}), max_coarse=500)
+    info["t_setup"] = time.perf_counter() - t0
+    res = []
+    sol, flag = spla.cg(Kff, rhs, M=ml.aspreconditioner(cycle="V"), rtol=rtol, maxiter=maxiter,
+                        callback=lambda xk: res.append(1))
+    info.update(iterations=len(res), levels=len(ml.levels), operator_complexity=float(ml.operator_complexity()))
+    if flag != 0:
+        raise RuntimeError(f"AMG-preconditioned CG did not converge in {maxiter} iterations")
+    return sol
+
+
+def _petsc_solve(Kff, rhs, B, rtol, maxiter, info):
+    from petsc4py import PETSc
+    K = Kff.tocsr()
+    A = PETSc.Mat().createAIJ(size=K.shape, csr=(K.indptr.astype(PETSc.IntType),
+                                                 K.indices.astype(PETSc.IntType), K.data))
+    A.setOption(PETSc.Mat.Option.SYMMETRIC, True)
+    if B is not None:  # rigid body modes as near-null space for GAMG
+        vecs = []
+        Q, _ = np.linalg.qr(B)
+        for k in range(Q.shape[1]):
+            v = A.createVecLeft()
+            v.setArray(Q[:, k])
+            vecs.append(v)
+        A.setNearNullSpace(PETSc.NullSpace().create(vectors=vecs))
+    ksp = PETSc.KSP().create()
+    ksp.setOperators(A)
+    ksp.setType("cg")
+    ksp.getPC().setType("gamg")
+    ksp.setTolerances(rtol=rtol, max_it=maxiter)
+    b = A.createVecLeft()
+    b.setArray(rhs)
+    x = A.createVecRight()
+    ksp.solve(b, x)
+    info["iterations"] = int(ksp.getIterationNumber())
+    if ksp.getConvergedReason() <= 0:
+        raise RuntimeError(f"PETSc CG/GAMG did not converge (reason {ksp.getConvergedReason()})")
+    return x.getArray().copy()
+
+
 def solve_system(K: sp.csr_matrix, F: np.ndarray, fixed: np.ndarray, values: np.ndarray,
-                 method: str = "direct") -> np.ndarray:
+                 method: str = "direct", nodes: np.ndarray | None = None, rtol: float = 1e-10,
+                 info: dict | None = None) -> np.ndarray:
+    """Solve K u = F with prescribed values u[fixed] = values.
+
+    method: 'direct' (sparse LU, SuperLU), 'cg' (Jacobi-preconditioned CG), 'amg' (CG preconditioned by
+    smoothed-aggregation algebraic multigrid, pyamg, with the rigid body modes of `nodes` as
+    near-null space), 'petsc' (PETSc CG + GAMG through petsc4py) or 'auto' (direct below
+    AUTO_DIRECT_LIMIT free DOF, otherwise AMG when pyamg is installed). `info` receives the
+    method used and the iteration counts.
+    """
+    if method not in SOLVERS:
+        raise ValueError(f"method must be one of {SOLVERS}")
+    info = {} if info is None else info
     n = K.shape[0]
     u = np.zeros(n)
     u[fixed] = values
-    free = np.setdiff1d(np.arange(n), fixed, assume_unique=False)
-    Kff = K[free][:, free]
-    rhs = F[free] - K[free][:, fixed] @ values
+    mask = np.ones(n, bool)
+    mask[fixed] = False
+    free = np.flatnonzero(mask)
+    Kf = K[free]
+    Kff = Kf[:, free]
+    rhs = F[free] - Kf[:, fixed] @ values
+    dim = nodes.shape[1] if nodes is not None else 3
+    if method == "auto":
+        if len(free) <= AUTO_DIRECT_LIMIT.get(dim, 30_000):
+            method = "direct"
+        else:
+            method = "amg" if pyamg_available() else ("petsc" if petsc_available() else "direct")
+    info["method"] = method
+    B = None
+    if method in ("amg", "petsc") and nodes is not None and nodes.size == n:
+        B = rigid_body_modes(nodes)[free]
+    maxiter = max(1000, len(free) // 10)
     if method == "direct":
+        # SuperLU with its default COLAMD ordering. Minimum degree on K + K^T gives less fill-in
+        # but its ordering time is erratic on unstructured meshes (up to 50x slower), so it is not used.
         u[free] = spla.spsolve(Kff.tocsc(), rhs)
     elif method == "cg":
         d = Kff.diagonal()
         M = sp.diags(1.0 / d)
-        sol, info = spla.cg(Kff, rhs, M=M, rtol=1e-10, maxiter=20 * len(free))
-        if info != 0:
-            raise RuntimeError(f"CG did not converge (info={info})")
+        it = []
+        sol, flag = spla.cg(Kff, rhs, M=M, rtol=rtol, maxiter=20 * len(free), callback=lambda xk: it.append(1))
+        info["iterations"] = len(it)
+        if flag != 0:
+            raise RuntimeError(f"CG did not converge (info={flag})")
         u[free] = sol
+    elif method == "amg":
+        if not pyamg_available():
+            raise RuntimeError("method 'amg' needs pyamg: pip install pyamg (or osop[amg])")
+        u[free] = _amg_cg(Kff.tocsr(), rhs, B, rtol, maxiter, info)
     else:
-        raise ValueError(method)
+        if not petsc_available():
+            raise RuntimeError("method 'petsc' needs petsc4py")
+        u[free] = _petsc_solve(Kff, rhs, B, rtol, maxiter, info)
     return u
 
 
 def solve(mesh: Mesh, material: Material, loadcase: LoadCase, scale: np.ndarray | None = None,
-          assembler: Assembler | None = None, method: str = "direct") -> FEResult:
+          assembler: Assembler | None = None, method: str = "direct", rtol: float = 1e-10) -> FEResult:
     """Solve K u = F for one load case. `scale` multiplies element stiffness (e.g. SIMP)."""
     t0 = time.perf_counter()
     asm = assembler or Assembler(mesh, material)
@@ -163,7 +311,8 @@ def solve(mesh: Mesh, material: Material, loadcase: LoadCase, scale: np.ndarray 
     if len(fixed) == 0:
         raise ValueError("no Dirichlet boundary conditions: system is singular")
     t1 = time.perf_counter()
-    u = solve_system(K, F, fixed, vals, method)
+    info = {}
+    u = solve_system(K, F, fixed, vals, method, nodes=mesh.nodes, rtol=rtol, info=info)
     t2 = time.perf_counter()
     R = K @ u - F
     reactions = np.zeros_like(R)
@@ -171,5 +320,5 @@ def solve(mesh: Mesh, material: Material, loadcase: LoadCase, scale: np.ndarray 
     return FEResult(
         mesh=mesh, u=u, F=F, reactions=reactions, compliance=float(F @ u),
         stats={"n_dofs": int(mesh.n_dofs), "n_free": int(mesh.n_dofs - len(fixed)),
-               "t_assemble": t1 - t0, "t_solve": t2 - t1},
+               "t_assemble": t1 - t0, "t_solve": t2 - t1, "solver": info},
     )

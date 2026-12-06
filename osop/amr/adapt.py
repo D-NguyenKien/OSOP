@@ -32,9 +32,10 @@ def element_to_node_size(mesh: Mesh, h_elem: np.ndarray) -> np.ndarray:
     return hn
 
 
-def remesh(spec: dict, old: Mesh, h_elem_target: np.ndarray, h_max: float, h_min: float) -> Mesh:
+def remesh(spec: dict, old: Mesh, h_elem_target: np.ndarray, h_max: float, h_min: float,
+           order: int = 1) -> Mesh:
     hn = np.clip(element_to_node_size(old, h_elem_target), h_min, h_max)
-    return M.generate(spec, h=h_max, size_field=(old, hn), h_min=h_min)
+    return M.generate(spec, h=h_max, size_field=(old.linear(), hn), h_min=h_min, order=order)
 
 
 def locate_points(mesh: Mesh, pts: np.ndarray, k: int = 12):
@@ -95,16 +96,21 @@ class AMROptions:
     h_max: float = 1.0
     max_coarsen: float = 2.0
     max_refine: float = 0.3
+    order: int = 1                   # 1: tri3/tet4, 2: tri6/tet10
+
+    def __post_init__(self):
+        if self.order not in (1, 2):
+            raise ValueError("order must be 1 or 2")
 
 
 def adaptive_fem(spec: dict, h0: float, material: Material, loadcase_fn, opts: AMROptions,
                  exact_error_fn=None) -> list[dict]:
-    """Error-equidistribution AMR for linear elements (tri3 in 2D, tet4 in 3D):
-    h_new = h * (eta_target / eta_e)^(1 / (1 + dim/2)).
+    """Error-equidistribution AMR with triangles / tetrahedra of order p = opts.order
+    (tri3/tet4 or tri6/tet10): h_new = h * (eta_target / eta_e)^(1 / (p + dim/2)).
 
     loadcase_fn(mesh) -> LoadCase.  exact_error_fn(mesh, u) -> (err, norm) optional (benchmarks).
     """
-    mesh = M.generate(spec, h=h0)
+    mesh = M.generate(spec, h=h0, order=opts.order)
     hist = []
     for cyc in range(opts.max_cycles):
         t0 = time.perf_counter()
@@ -127,11 +133,11 @@ def adaptive_fem(spec: dict, h0: float, material: Material, loadcase_fn, opts: A
         if rel <= opts.target_rel_error or cyc == opts.max_cycles - 1:
             break
         eta_t = opts.target_rel_error * np.sqrt(energy + est**2) / np.sqrt(mesh.n_elements)
-        # linear elements: eta_e ~ h^(1 + dim/2) (h^1 energy error x sqrt of the element
-        # measure) -> exponent 1/2 in 2D and 2/5 in 3D
-        factor = np.clip((eta_t / np.maximum(eta, 1e-300)) ** (1.0 / (1.0 + mesh.dim / 2.0)),
+        # elements of order p: eta_e ~ h^(p + dim/2) (h^p energy error x sqrt of the element
+        # measure) -> linear: exponent 1/2 in 2D and 2/5 in 3D; quadratic: 1/3 and 2/7
+        factor = np.clip((eta_t / np.maximum(eta, 1e-300)) ** (1.0 / (opts.order + mesh.dim / 2.0)),
                          opts.max_refine, opts.max_coarsen)
-        mesh = remesh(spec, mesh, mesh.element_size() * factor, opts.h_max, opts.h_min)
+        mesh = remesh(spec, mesh, mesh.element_size() * factor, opts.h_max, opts.h_min, opts.order)
     return hist
 
 

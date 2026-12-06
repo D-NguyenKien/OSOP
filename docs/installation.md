@@ -29,6 +29,8 @@ Optional extras:
 | `mcp` | `pip install -e ".[mcp]"` | the MCP server for AI agents ([guide](ai-agents-mcp.md)) |
 | `docs` | `pip install -e ".[docs]"` | MkDocs, to build this documentation |
 | `ipopt` | `pip install -e ".[ipopt]"` | cyipopt, the Python interface of the IPOPT optimizer, for gradient-based topology optimization with several constraints (`method: "ipopt"`) |
+| `amg` | `pip install -e ".[amg]"` | pyamg (MIT): algebraic multigrid preconditioner for large models (`solver: {"method": "amg"}`) |
+| `petsc` | `pip install -e ".[petsc]"` | petsc4py: PETSc CG + GAMG solver (`"method": "petsc"`); builds PETSc from source when no wheel is available (about 20–30 minutes) |
 
 Several extras can be combined, e.g. `pip install -e ".[dev,mcp]"`.
 
@@ -46,6 +48,10 @@ conda install -c conda-forge cyipopt
 ```
 
 Check with `python -c "from osop.opt.gradient import ipopt_available; print(ipopt_available())"`. Without IPOPT, `method: "slsqp"` (SciPy) solves the same problems for small meshes (up to about 2000 elements).
+
+### Solvers for large models (optional)
+
+`pyamg` is a pure-Python package with wheels for all platforms; it makes 3D models above about 1e5 DOF several times faster to solve (see [Finite element analysis](user-guide/analysis.md#solver)). PETSc is heavier to install: with conda, `conda install -c conda-forge petsc4py` gives prebuilt binaries. Check with `python -c "from osop.fem.solver import pyamg_available, petsc_available; print(pyamg_available(), petsc_available())"`.
 
 ## 3. System libraries for Gmsh (Linux only)
 

@@ -29,12 +29,9 @@ def element_mass(mesh: Mesh, rho: float, thickness: float = 1.0) -> np.ndarray:
         m = rho * np.broadcast_to(np.asarray(thickness, float), L.shape) * L / 6.0
         I = np.eye(d)
         return m[:, None, None] * np.block([[2 * I, I], [I, 2 * I]])[None]
-    if mesh.etype == "quad4":
-        g, w = np.polynomial.legendre.leggauss(3)
-        P, Q = np.meshgrid(g, g, indexing="ij")
-        pts, wts = np.column_stack([P.ravel(), Q.ravel()]), np.outer(w, w).ravel()
-    else:  # simplex: degree-4 rule integrates N^T N exactly for quadratic elements
-        pts, wts = quadrature(mesh.etype, "accurate")
+    # degree-4 rules (4 Gauss points per direction for quadrilaterals and hexahedra)
+    # integrate N^T N exactly for the quadratic elements on straight-sided geometry
+    pts, wts = quadrature(mesh.etype, "accurate")
     N, _ = reference_shape(mesh.etype, pts)                  # (nq, nen)
     _, jw = shape_gradients(mesh, points=(pts, wts))         # (ne, nq) weights * |detJ|
     t = thickness if d == 2 else 1.0

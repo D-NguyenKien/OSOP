@@ -1,0 +1,9 @@
+{
+  "name": "plate_hole_adaptive_quadratic",
+  "description": "2D error-driven adaptive analysis with quadratic triangles (tri6, superconvergent patch recovery) of a plate with a hole under tension",
+  "geometry": {"type": "plate_with_hole", "W": 5.0, "H": 5.0, "R": 1.0},
+  "mesh": {"h": 1.0, "order": 2, "adaptive": {"target_rel_error": 0.001, "max_cycles": 5, "h_min": 0.005, "h_max": 2.0}},
+  "material": {"E": 210000, "nu": 0.3, "name": "steel (MPa, mm)"},
+  "boundary_conditions": [{"set": "left", "components": [0]}, {"set": "bottom", "components": [1]}],
+  "loads": [{"type": "traction", "set": "right", "vector": [100.0, 0]}]
+}

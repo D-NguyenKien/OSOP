@@ -4,24 +4,31 @@ The Benchmark Hub is a set of reproducible verification problems with **exact or
 
 ```bash
 osop bench list
-osop bench run              # full versions (about 12 minutes)
+osop bench run              # full versions (about 20 minutes)
 osop bench run --quick      # coarse versions (about a minute; run by CI)
 osop bench run fem_kirsch_plate -o bench_results
 ```
 
 Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a provenance record. `summary.json` collects them all. The reference results of the current version are in `docs/benchmarks/`.
 
-## Results (full run, OSOP 0.6.0)
+## Results (full run, OSOP 0.7.0)
 
 | Group | Benchmark | Reference | Pass criterion | Status |
 |---|---|---|---|---|
-| FEM | `fem_patch_test` | linear field (tri3, quad4, tet4) and quadratic bending field (tri6, tet10) reproduced exactly | max relative error < 1e-8 | PASS |
-| FEM | `fem_cantilever_timoshenko` | Timoshenko–Goodier cantilever | tip error < 1%; energy rate > 0.85 (tri3/quad4, theory 1) and > 1.7 (tri6, theory 2) | PASS |
+| FEM | `fem_patch_test` | linear field (all elements) and quadratic bending field (tri6, tet10; quad8, quad9, hex20 on affine grids) reproduced exactly | max relative error < 1e-8 | PASS |
+| FEM | `fem_cantilever_timoshenko` | Timoshenko–Goodier cantilever | tip error < 1%; energy rate > 0.85 (tri3/quad4, theory 1) and > 1.7 (tri6/quad8/quad9, theory 2) | PASS |
 | FEM | `fem_kirsch_plate` | Kirsch plate with hole, Kt = 3 | error decreases monotonically, finest < 5%; rate > 0.8 | PASS |
-| FEM | `fem_crosscheck_calculix` | CalculiX on the same mesh (C3D4, C3D10, CPS3) | 3D < 1e-5 relative; 2D < 2% | PASS |
-| FEM | `fem_3d_cantilever` | Timoshenko beam, tet4 and tet10 | tet4 error decreases, finest < 10%; tet10 coarsest < 2% | PASS |
+| FEM | `fem_crosscheck_calculix` | CalculiX on the same mesh (C3D4, C3D10, C3D8, C3D20, CPS3, CPS8) | 3D < 1e-5 relative; 2D < 2% | PASS |
+| FEM | `fem_3d_cantilever` | Timoshenko beam, tet4, tet10, hex8 and hex20 | tet4/hex8 errors decrease, tet4 finest < 10%; tet10 coarsest < 2%; hex20 < 1.5% | PASS |
 | FEM | `fem_modal_cantilever` | Euler–Bernoulli cantilever frequencies (quad4, tri3, tri6) | f1 within 1%, f2 within 4% | PASS |
 | FEM | `fem_frame_beams` | closed-form beam and frame results | relative error < 1e-9 | PASS |
+| FEM | `fem_large_model_solvers` | direct solve of a 107 163-DOF hex8 cantilever | iterative solutions within 1e-6 of direct; > 1e5 DOF and AMG-CG faster than direct | PASS |
+| PHYS | `fem_heat_conduction` | radial conduction in a cylinder (tri6, quad8); flux/convection bar; heat source slab | ring: errors decrease, finest < 2e-4 of T1, heat rate within 1e-5; others exact (< 1e-9) | PASS |
+| PHYS | `fem_transient_heat` | mode decay; sudden surface temperature (Fourier series) | CN rate > 1.8, BE rate ≈ 1; step error < 1% | PASS |
+| PHYS | `fem_thermal_stress` | free expansion, full constraint, thermal bending | relative error < 1e-8 | PASS |
+| PHYS | `fem_dynamics` | exact modal response of the discrete cantilever | Newmark rate > 1.8; amplification in [1.85, 2.05]; harmonic error < 1e-8; peak within 3% of f1 | PASS |
+| PHYS | `fem_hyperelastic` | neo-Hookean uniaxial stretch; elastica (Mattiasson 1981) | stress exact (< 1e-8), ≤ 6 Newton iterations; tip displacements within 0.002 L | PASS |
+| PHYS | `fem_plasticity` | uniaxial path; thick cylinder (Hill) | path exact (< 1e-8 σy); plastic radius < 1%; displacement < 5%; equilibrium > 99% of the limit pressure, none beyond | PASS |
 | OPT | `opt_mbb_simp` | MBB beam, 60 × 20, V = 0.5 | volume exact, converged, FD sensitivity error < 1e-4 | PASS |
 | OPT | `opt_mbb_beso_heaviside` | MBB beam: SIMP-OC, SIMP-OC + Heaviside projection, BESO | all converged, volume exact; projected grayness < 0.01; BESO within 3% of Heaviside; FD error < 1e-4 | PASS |
 | OPT | `opt_sizing_10bar` | 10-bar truss, 5060.8 lb | weight within 0.1%; constraints satisfied | PASS |
@@ -35,12 +42,17 @@ Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a
 | OPT | `opt_ipopt_frequency_beam` | SIMP-OC on the same clamped beam | ω1 ≥ 95% of OC; volume 0.5; FD error < 1e-4 | PASS |
 | AMR | `amr_kirsch` | exact Kirsch field | uniform needs > 2× DOF; effectivity in [0.8, 1.25] | PASS |
 | AMR | `amr_kirsch_3d` | exact plane-strain Kirsch field in a thick plate (tet4) | uniform needs > 2× DOF; effectivity in [0.7, 1.3] | PASS |
+| AMR | `amr_kirsch_quadratic` | exact Kirsch field, tri6 (2D) and tet10 (3D), SPR estimator | uniform needs > 2× DOF; effectivity in [0.8, 1.25] (2D), [0.7, 1.3] (3D) | PASS |
 | AMR | `amr_topology_bracket` | uniform fine-mesh SIMP | compliance within 3%, < 80% of the DOF, volume kept | PASS |
 
 ![MBB](benchmarks/mbb_simp.png)
 ![BESO and Heaviside projection](benchmarks/mbb_beso_heaviside.png)
 ![Kirsch AMR](benchmarks/amr_kirsch.png)
 ![3D AMR](benchmarks/amr_kirsch_3d.png)
+![Quadratic AMR](benchmarks/amr_kirsch_quadratic.png)
+![Dynamics](benchmarks/dynamics_cantilever.png)
+![Elastica](benchmarks/hyperelastic_elastica.png)
+![Plasticity](benchmarks/plasticity.png)
 ![10-bar truss](benchmarks/truss10.png)
 ![RBF hole](benchmarks/rbf_hole.png)
 ![Stress-based L-bracket](benchmarks/stress_lbracket.png)

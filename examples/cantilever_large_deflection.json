@@ -1,0 +1,10 @@
+{
+  "name": "cantilever_large_deflection",
+  "description": "Slender cantilever with a large end load (P L^2 / EI = 5): geometrically nonlinear analysis, neo-Hookean material",
+  "geometry": {"type": "rectangle", "L": 10.0, "H": 0.1},
+  "mesh": {"h": 0.05, "quad": true, "order": 2},
+  "material": {"E": 12000, "nu": 0.0, "plane": "strain"},
+  "boundary_conditions": [{"set": "left"}],
+  "loads": [{"type": "force", "set": "right", "vector": [0, -0.05]}],
+  "analysis": {"type": "nonlinear", "model": "hyperelastic", "n_steps": 20}
+}

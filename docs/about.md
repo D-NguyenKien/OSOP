@@ -1,6 +1,6 @@
 # About
 
-**OSOP – Open Structural Optimization Platform**, version 0.6.0.
+**OSOP – Open Structural Optimization Platform**, version 0.7.0.
 
 | | |
 |---|---|
@@ -23,7 +23,7 @@ If you use OSOP in research, please cite it. The citation metadata is in `CITATI
 @software{NguyenKien_OSOP_2026,
   author  = {Nguyen Kien, D.},
   title   = {{OSOP - Open Structural Optimization Platform}},
-  version = {0.6.0},
+  version = {0.7.0},
   year    = {2026},
   url     = {https://github.com/D-NguyenKien/OSOP},
   license = {MIT}

@@ -1,0 +1,79 @@
+{
+  "metrics": {
+    "ring_tri6": {
+      "h": [
+        0.4,
+        0.2,
+        0.1
+      ],
+      "n_nodes": [
+        211,
+        355,
+        1249
+      ],
+      "max_rel_error": [
+        0.00015054367251124745,
+        0.00010378193431051841,
+        1.2464519777921623e-05
+      ],
+      "heat_rate_rel_error": [
+        1.0737405824690072e-05,
+        4.380821270855151e-06,
+        3.4116233194048107e-07
+      ],
+      "rate": 3.057656124382967
+    },
+    "ring_quad8": {
+      "h": [
+        0.4,
+        0.2,
+        0.1
+      ],
+      "n_nodes": [
+        497,
+        877,
+        3113
+      ],
+      "max_rel_error": [
+        5.8304023716146955e-05,
+        2.7893001215630876e-05,
+        5.808376875364729e-06
+      ],
+      "heat_rate_rel_error": [
+        1.982036843539703e-07,
+        7.522034528584243e-08,
+        7.74468444930676e-09
+      ],
+      "rate": 2.2636962025558622
+    },
+    "flux_convection_bar": {
+      "max_error": 2.8137492336099967e-12
+    },
+    "heat_source_slab": {
+      "max_error": 1.7763568394002505e-15
+    }
+  },
+  "passed": true,
+  "criterion": "ring: errors decrease, finest max nodal error < 2e-4 of T1, heat rate within 1e-5; flux/convection and heat source problems exact (< 1e-9)",
+  "name": "fem_heat_conduction",
+  "group": "FEM",
+  "description": "Steady heat conduction: radial conduction in a thick cylinder (quarter ring, curved tri6 and quad8 meshes; T = T1 ln(b/r) / ln(b/a)) with mesh convergence and the total heat rate; a bar with prescribed flux and convection; a slab with uniform heat generation.",
+  "runtime_s": 0.196,
+  "provenance": {
+    "osop_version": "0.7.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T17:03:50",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "c2c68ad"
+  }
+}

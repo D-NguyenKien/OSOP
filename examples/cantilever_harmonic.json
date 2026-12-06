@@ -1,0 +1,10 @@
+{
+  "name": "cantilever_harmonic",
+  "description": "Frequency response of a cantilever to a harmonic end load, with a structural loss factor",
+  "geometry": {"type": "rectangle", "L": 100.0, "H": 10.0},
+  "mesh": {"h": 2.5, "quad": true, "order": 2},
+  "material": {"E": 70000, "nu": 0.33, "rho": 2.7e-9, "thickness": 5.0, "name": "aluminium (MPa, mm, t/mm^3)"},
+  "boundary_conditions": [{"set": "left"}],
+  "loads": [{"type": "traction", "set": "right", "vector": [0, -2.0]}],
+  "analysis": {"type": "harmonic", "frequencies": {"min": 100, "max": 3000, "n": 120}, "loss_factor": 0.02}
+}

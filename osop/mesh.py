@@ -1,9 +1,10 @@
 # Copyright (c) 2026 D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
 """Meshing with the Gmsh API: geometry spec -> osop.model.Mesh.
 
-Supports global size, local refinement near named boundaries, quad recombination
-(2D), quadratic elements (tri6, tet10), and a background size field defined on a
-previous mesh (used by AMR).
+Supports global size, local refinement near named boundaries, quadrilateral (2D) and
+hexahedral (3D) recombination, quadratic elements (tri6, tet10, quad8, quad9, hex20), and a
+background size field defined on a previous mesh (used by AMR). Structured grids and the
+conversion of a linear mesh to quadratic elements are pure numpy.
 """
 from __future__ import annotations
 
@@ -15,13 +16,27 @@ import numpy as np
 from . import geometry
 from .model import Mesh
 
-GMSH_TYPES = {1: ("line2", 2), 2: ("tri3", 3), 3: ("quad4", 4), 4: ("tet4", 4),
-              8: ("line3", 3), 9: ("tri6", 6), 11: ("tet10", 10)}
+GMSH_TYPES = {1: ("line2", 2), 2: ("tri3", 3), 3: ("quad4", 4), 4: ("tet4", 4), 5: ("hex8", 8),
+              8: ("line3", 3), 9: ("tri6", 6), 10: ("quad9", 9), 11: ("tet10", 10), 16: ("quad8", 8),
+              17: ("hex20", 20)}
+_PERMUTED = ("tri6", "tet10", "quad8", "quad9", "hex20")
 
 
 # node permutation swapping corners 1 and 2 (and the matching mid-nodes): reverses orientation
 _FLIP = {"tri3": [0, 2, 1], "tri6": [0, 2, 1, 5, 4, 3], "tet4": [0, 2, 1, 3],
-         "tet10": [0, 2, 1, 3, 6, 5, 4, 7, 9, 8]}
+         "tet10": [0, 2, 1, 3, 6, 5, 4, 7, 9, 8],
+         "quad4": [0, 3, 2, 1], "quad8": [0, 3, 2, 1, 7, 6, 5, 4], "quad9": [0, 3, 2, 1, 7, 6, 5, 4, 8],
+         "hex8": [4, 5, 6, 7, 0, 1, 2, 3],
+         "hex20": [4, 5, 6, 7, 0, 1, 2, 3, 12, 13, 14, 15, 8, 9, 10, 11, 16, 17, 18, 19]}
+
+
+def orientation(mesh_nodes: np.ndarray, elements: np.ndarray, etype: str) -> np.ndarray:
+    """Sign of the Jacobian at the element centre (+1 for the positive orientation)."""
+    from .fem.elements import quadrature, reference_shape
+    X = mesh_nodes[elements]
+    pts, _ = quadrature(etype, "centroid")
+    _, dN = reference_shape(etype, pts)
+    return np.sign(np.linalg.det(np.einsum("na,end->ead", dN[0], X)))
 
 
 def _size_callback(bg_mesh: Mesh, node_sizes: np.ndarray, k: int = 4):
@@ -96,26 +111,33 @@ def _set_background_view(bg_mesh: Mesh, node_sizes: np.ndarray):
 
 def generate(spec: dict, h: float, *, quad: bool = False, refine: list | None = None,
              size_field: tuple[Mesh, np.ndarray] | None = None, h_min: float | None = None,
-             algorithm: int | None = None, order: int = 1, verbose: bool = False,
-             save: str | None = None) -> Mesh:
+             algorithm: int | None = None, order: int = 1, serendipity: bool = True,
+             verbose: bool = False, save: str | None = None) -> Mesh:
     """Mesh the geometry described by `spec`.
 
     h           : global target element size
-    quad        : recombine triangles into quads (2D)
-    order       : 1 linear elements (tri3/quad4/tet4), 2 quadratic elements (tri6/tet10);
-                  mid-nodes are placed on the curved CAD boundary
+    quad        : quadrilaterals (2D, recombination) or hexahedra (3D, every tetrahedron is
+                  split into four hexahedra; the target size is kept)
+    order       : 1 linear elements (tri3/quad4/tet4/hex8), 2 quadratic elements (tri6/tet10, or
+                  quad8/hex20 when quad=True); mid-nodes are placed on the curved CAD boundary
+    serendipity : with quad=True and order=2, False gives the 9-node Lagrange quadrilateral
+                  (quad9, 2D only) instead of quad8
     refine      : [{"near": boundary_name, "size": h_local, "dist": d}] local refinement
     size_field  : (old_mesh, nodal_sizes) background size field (AMR)
     save        : optional path to also write the native Gmsh .msh file
     """
     if order not in (1, 2):
         raise ValueError("order must be 1 or 2")
-    if order == 2 and quad:
-        raise ValueError("quadratic elements are tri6/tet10: use quad=False with order=2")
     with gmsh_session(verbose):
         groups = geometry.build(spec)
         dim = geometry.model_dim()
+        if quad and order == 2 and dim == 3 and not serendipity:
+            raise ValueError("27-node hexahedra are not supported: use serendipity=True (hex20)")
+        if quad and dim == 3 and size_field is not None:
+            raise ValueError("adaptive size fields are supported for triangles and tetrahedra only")
         opt = gmsh.option.setNumber
+        hex_split = 2.5 if quad and dim == 3 else 1.0   # tetrahedra are split into 4 hexahedra (edge ~ h)
+        h, h_min = h * hex_split, (h_min * hex_split if h_min is not None else None)
         opt("Mesh.MeshSizeMax", h)
         opt("Mesh.MeshSizeMin", h_min if h_min is not None else h / 50)
         fields = []
@@ -126,7 +148,7 @@ def generate(spec: dict, h: float, *, quad: bool = False, refine: list | None = 
             gmsh.model.mesh.field.setNumber(fd, "Sampling", 100)
             ft = gmsh.model.mesh.field.add("Threshold")
             gmsh.model.mesh.field.setNumber(ft, "InField", fd)
-            gmsh.model.mesh.field.setNumber(ft, "SizeMin", r["size"])
+            gmsh.model.mesh.field.setNumber(ft, "SizeMin", r["size"] * hex_split)
             gmsh.model.mesh.field.setNumber(ft, "SizeMax", h)
             gmsh.model.mesh.field.setNumber(ft, "DistMin", r.get("dist_min", 0.0))
             gmsh.model.mesh.field.setNumber(ft, "DistMax", r.get("dist", 5 * r["size"]))
@@ -155,6 +177,8 @@ def generate(spec: dict, h: float, *, quad: bool = False, refine: list | None = 
             opt("Mesh.Algorithm", 8)
             opt("Mesh.RecombinationAlgorithm", 1)
             opt("Mesh.SubdivisionAlgorithm", 1)  # guarantees an all-quad mesh
+        elif quad and dim == 3:
+            opt("Mesh.SubdivisionAlgorithm", 2)  # all-hexahedral mesh by subdivision
         for name, tags in groups["boundaries"].items():
             if tags:
                 gmsh.model.addPhysicalGroup(dim - 1, tags, name=name)
@@ -167,10 +191,13 @@ def generate(spec: dict, h: float, *, quad: bool = False, refine: list | None = 
             if size_cb is not None:
                 gmsh.model.mesh.removeSizeCallback()
         if order == 2:
+            opt("Mesh.SecondOrderIncomplete", 1 if quad and serendipity else 0)
             gmsh.model.mesh.setOrder(2)
-            # untangle elements whose curved edges fold them (coarse meshes on small holes)
-            gmsh.model.mesh.optimize("HighOrderElastic")
-            gmsh.model.mesh.optimize("HighOrder")
+            # untangle elements whose curved edges fold them (coarse meshes on small holes);
+            # skipped for hexahedra, where Gmsh's high-order optimiser is very slow
+            if not (quad and dim == 3):
+                gmsh.model.mesh.optimize("HighOrderElastic")
+                gmsh.model.mesh.optimize("HighOrder")
         if save:
             gmsh.write(save)
         return _extract(groups, dim)
@@ -185,7 +212,7 @@ def _extract(groups: dict, dim: int) -> Mesh:
         raise RuntimeError(f"mixed element types {names}; mesh must contain one element type")
     etype, nen = GMSH_TYPES[int(types[0])]
     conn_tags = el_nodes[0].reshape(-1, nen)
-    if etype in ("tri6", "tet10"):
+    if etype in _PERMUTED:
         conn_tags = conn_tags[:, _gmsh_permutation(int(types[0]), etype)]
     used = np.unique(conn_tags)
     tag2idx = np.full(int(node_tags.max()) + 1, -1, dtype=np.int64)
@@ -196,17 +223,9 @@ def _extract(groups: dict, dim: int) -> Mesh:
     elements = tag2idx[conn_tags]
     eltag2idx = {int(t): i for i, t in enumerate(el_tags[0])}
 
-    if etype in _FLIP:  # positive orientation (required by CalculiX and the quad4 kernel)
-        Xc = nodes[elements[:, 1:dim + 1]] - nodes[elements[:, [0]]]
-        flip = np.linalg.det(Xc) < 0
+    if etype in _FLIP:  # positive orientation (required by CalculiX and the element kernels)
+        flip = orientation(nodes, elements, etype) < 0
         elements[flip] = elements[flip][:, _FLIP[etype]]
-
-    if etype == "quad4":  # ensure counter-clockwise ordering
-        X = nodes[elements]
-        x, y = X[..., 0], X[..., 1]
-        area2 = (x * np.roll(y, -1, 1) - np.roll(x, -1, 1) * y).sum(1)
-        flip = area2 < 0
-        elements[flip] = elements[flip][:, ::-1]
 
     facet_sets, node_sets, element_sets = {}, {}, {}
     for name, tags in groups["boundaries"].items():
@@ -214,7 +233,11 @@ def _extract(groups: dict, dim: int) -> Mesh:
         for t in tags:
             ftypes, _, fnodes = gmsh.model.mesh.getElements(dim - 1, t)
             for ft, fn in zip(ftypes, fnodes):
-                facets.append(fn.reshape(-1, GMSH_TYPES[int(ft)][1]))
+                fname, fnn = GMSH_TYPES[int(ft)]
+                fn = fn.reshape(-1, fnn)
+                if fname in ("quad8", "quad9"):
+                    fn = fn[:, _gmsh_permutation(int(ft), fname)]
+                facets.append(fn)
         if facets:
             f = tag2idx[np.concatenate(facets).astype(np.int64)]
             facet_sets[name] = f
@@ -258,3 +281,84 @@ def structured_tri(nx: int, ny: int, L: float, H: float) -> Mesh:
     e = q.elements
     tris = np.concatenate([e[:, [0, 1, 2]], e[:, [0, 2, 3]]])
     return Mesh(q.nodes, tris, "tri3", node_sets=q.node_sets, facet_sets=q.facet_sets)
+
+
+def structured_hex(nx: int, ny: int, nz: int, L: float, H: float, W: float) -> Mesh:
+    """Structured nx x ny x nz hex8 grid on [0,L]x[0,H]x[0,W].
+
+    Element e = (i*ny + j)*nz + k.  Node and facet (quad4) sets: left/right (x), bottom/top (y),
+    back/front (z).
+    """
+    xs, ys, zs = np.linspace(0, L, nx + 1), np.linspace(0, H, ny + 1), np.linspace(0, W, nz + 1)
+    X, Y, Z = np.meshgrid(xs, ys, zs, indexing="ij")
+    nodes = np.column_stack([X.ravel(), Y.ravel(), Z.ravel()])
+    nid = np.arange(len(nodes)).reshape(nx + 1, ny + 1, nz + 1)
+    c = [nid[:-1, :-1, :-1], nid[1:, :-1, :-1], nid[1:, 1:, :-1], nid[:-1, 1:, :-1],
+         nid[:-1, :-1, 1:], nid[1:, :-1, 1:], nid[1:, 1:, 1:], nid[:-1, 1:, 1:]]
+    elements = np.column_stack([a.ravel() for a in c])
+
+    def faces(F):  # F: 2D array of node ids on a boundary plane -> quad4 facets
+        return np.column_stack([F[:-1, :-1].ravel(), F[1:, :-1].ravel(), F[1:, 1:].ravel(), F[:-1, 1:].ravel()])
+
+    planes = {"left": nid[0], "right": nid[-1], "bottom": nid[:, 0], "top": nid[:, -1],
+              "back": nid[:, :, 0], "front": nid[:, :, -1]}
+    return Mesh(nodes, elements, "hex8", node_sets={k: v.ravel() for k, v in planes.items()},
+                facet_sets={k: faces(v) for k, v in planes.items()})
+
+
+# element -> (local corner pairs of its edges, local corner quadruples of its faces)
+_EDGES = {"tri3": ((0, 1), (1, 2), (2, 0)),
+          "tet4": ((0, 1), (1, 2), (0, 2), (0, 3), (1, 3), (2, 3)),
+          "quad4": ((0, 1), (1, 2), (2, 3), (3, 0)),
+          "hex8": ((0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4),
+                   (0, 4), (1, 5), (2, 6), (3, 7))}
+_QUADRATIC = {("tri3", True): "tri6", ("tri3", False): "tri6", ("tet4", True): "tet10",
+              ("tet4", False): "tet10", ("quad4", True): "quad8", ("quad4", False): "quad9",
+              ("hex8", True): "hex20"}
+
+
+def quadratic(mesh: Mesh, serendipity: bool = True) -> Mesh:
+    """Quadratic version of a linear mesh with straight edges (mid-nodes at edge midpoints):
+    tri3 -> tri6, tet4 -> tet10, quad4 -> quad8 (or quad9 with serendipity=False), hex8 -> hex20.
+
+    The corner nodes keep their indices; facet sets get their mid-nodes (line3, tri6, quad8 or
+    quad9 facets) and node sets the mid-nodes of their facets (or of edges inside the set)."""
+    key = (mesh.etype, serendipity)
+    if key not in _QUADRATIC:
+        raise ValueError(f"no quadratic version of {mesh.etype} (serendipity={serendipity})")
+    new_type = _QUADRATIC[key]
+    el = mesh.elements
+    nn = mesh.n_nodes
+    pairs = np.concatenate([el[:, list(e)] for e in _EDGES[mesh.etype]])
+    key_e = np.sort(pairs, axis=1)
+    uniq, inv = np.unique(key_e, axis=0, return_inverse=True)
+    inv = inv.ravel()
+    mid_nodes = 0.5 * (mesh.nodes[uniq[:, 0]] + mesh.nodes[uniq[:, 1]])
+    mids = (nn + inv).reshape(len(_EDGES[mesh.etype]), -1).T          # (ne, n_edges)
+    nodes = [mesh.nodes, mid_nodes]
+    conn = [el, mids]
+    if new_type == "quad9":
+        nodes.append(mesh.nodes[el].mean(axis=1))
+        conn.append((nn + len(uniq) + np.arange(len(el)))[:, None])
+    edge_id = {tuple(e): nn + i for i, e in enumerate(uniq.tolist())}
+
+    def mid(a, b):
+        return np.array([edge_id[(min(x, y), max(x, y))] for x, y in zip(a, b)], dtype=np.int64)
+
+    all_nodes = np.vstack(nodes)
+    facet_sets = {}
+    for name, f in mesh.facet_sets.items():  # line2 -> line3, tri3 -> tri6, quad4 -> quad8
+        f = np.asarray(f)
+        k = f.shape[1]
+        cyc = [(i, (i + 1) % k) for i in range(k)] if k > 2 else [(0, 1)]
+        facet_sets[name] = np.column_stack([f] + [mid(f[:, a], f[:, b]) for a, b in cyc])
+    node_sets = {}
+    for name, ids in mesh.node_sets.items():
+        ids = np.asarray(ids)
+        if name in facet_sets:
+            node_sets[name] = np.unique(np.concatenate([ids, facet_sets[name].ravel()]))
+        else:
+            inside = np.isin(uniq, ids).all(axis=1)
+            node_sets[name] = np.unique(np.concatenate([ids, nn + np.flatnonzero(inside)]))
+    return Mesh(all_nodes, np.hstack(conn), new_type, node_sets=node_sets, facet_sets=facet_sets,
+                element_sets=dict(mesh.element_sets))

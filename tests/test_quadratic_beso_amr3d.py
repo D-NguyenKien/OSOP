@@ -45,9 +45,10 @@ def test_quadratic_traction_total_force():
     assert np.allclose(r.F.reshape(-1, 3).sum(axis=0), t * area, rtol=1e-3)
 
 
-def test_quadratic_rejected_with_quad():
-    with pytest.raises(ValueError):
-        M.generate({"type": "rectangle", "L": 2, "H": 1}, h=0.5, quad=True, order=2)
+def test_quadratic_quad_mesh_types():
+    m8 = M.generate({"type": "rectangle", "L": 2, "H": 1}, h=0.5, quad=True, order=2)
+    m9 = M.generate({"type": "rectangle", "L": 2, "H": 1}, h=0.5, quad=True, order=2, serendipity=False)
+    assert m8.etype == "quad8" and m9.etype == "quad9"
 
 
 def _bracket_problem(h=3.0):
@@ -134,7 +135,9 @@ def test_validate_new_options():
     base = {"geometry": {"type": "rectangle", "L": 10, "H": 2}, "material": {"E": 1, "nu": 0.3},
             "boundary_conditions": [{"set": "left"}], "loads": [{"type": "force", "set": "right", "vector": [0, -1]}]}
     assert validate_project({**base, "mesh": {"h": 1, "order": 2}})["valid"]
-    assert not validate_project({**base, "mesh": {"h": 1, "order": 2, "quad": True}})["valid"]
+    assert validate_project({**base, "mesh": {"h": 1, "order": 2, "quad": True}})["valid"]
+    assert not validate_project({**base, "mesh": {"h": 1, "order": 2, "quad": True,
+                                                  "adaptive": {"target_rel_error": 0.1}}})["valid"]
     assert validate_project({**base, "mesh": {"h": 1, "adaptive": {"target_rel_error": 0.1}}})["valid"]
     assert validate_project({**base, "optimization": {"type": "topology", "projection": True}})["valid"]
     assert validate_project({**base, "optimization": {"type": "topology", "method": "beso", "er": 0.03}})["valid"]

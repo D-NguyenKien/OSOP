@@ -14,7 +14,7 @@ $$
 \eta_e^2 = \int_{\Omega_e} (\varepsilon^* - \varepsilon_h)^\mathsf{T} D_e (\varepsilon^* - \varepsilon_h)\, d\Omega
 $$
 
-Here \(\varepsilon^*\) is the strain recovered by a stiffness-weighted nodal average. The estimator works on linear elements (tri3, quad4, tet4). The strain form stays reliable in SIMP designs, where the stiffness varies by orders of magnitude between elements. On the 2D Kirsch benchmark the effectivity index (estimated / exact error) lies in [0.8, 1.25], and on the 3D benchmark in [0.91, 0.96].
+For linear elements (tri3, quad4, tet4, hex8), \(\varepsilon^*\) is the strain recovered by a stiffness-weighted nodal average. For quadratic elements (tri6, quad8, quad9, tet10, hex20), it comes from **superconvergent patch recovery** (SPR, Zienkiewicz–Zhu 1992): around each vertex, a complete quadratic polynomial is fitted by least squares to the strains at the sampling points of the surrounding elements (the reduced Gauss points of quadrilaterals and hexahedra), evaluated at the patch nodes and averaged; boundary vertices with too few samples fall back to linear fits. SPR reproduces a linear strain field exactly, and its effectivity on the Kirsch problems is 0.89–1.0 in 2D and 3D. The strain form stays reliable in SIMP designs, where the stiffness varies by orders of magnitude between elements. On the 2D Kirsch benchmark the effectivity index (estimated / exact error) lies in [0.8, 1.25], and on the 3D benchmark in [0.91, 0.96].
 
 ## FEM AMR
 
@@ -27,7 +27,9 @@ Each cycle:
 1. solves the problem;
 2. estimates \(\eta_e\);
 3. stops if the relative error is ≤ the target;
-4. otherwise computes new sizes that **equidistribute** the error, \(h_{\text{new}} = h\,(\eta_t/\eta_e)^{1/(1+d/2)}\), and remeshes. The exponent is 1/2 in 2D and 2/5 in 3D, and the sizes are clipped by `max_refine` and `max_coarsen`.
+4. otherwise computes new sizes that **equidistribute** the error, \(h_{\text{new}} = h\,(\eta_t/\eta_e)^{1/(p+d/2)}\) for elements of order p, and remeshes. The exponent is 1/2 in 2D and 2/5 in 3D for linear elements, 1/3 and 2/7 for quadratic ones, and the sizes are clipped by `max_refine` and `max_coarsen`.
+
+With `AMROptions(order=2)` (in a project: `"mesh": {"order": 2, "adaptive": {...}}`) the loop remeshes with tri6 or tet10 elements.
 
 In a project file, add `adaptive` to the `mesh` section of an analysis (no `optimization`):
 
@@ -39,6 +41,8 @@ In a project file, add `adaptive` to the `mesh` section of an analysis (no `opti
 |---|---|
 | 2D Kirsch plate (tri3) | more than 2× fewer DOF |
 | 3D thick plate with hole, plane strain (tet4) | 6.6× fewer DOF |
+| 2D Kirsch plate (tri6, `amr_kirsch_quadratic`) | 7.0× fewer DOF (relative error 1.8e-4 with 22 398 DOF) |
+| 3D thick plate with hole (tet10) | 5.6× fewer DOF |
 
 ![3D AMR](../benchmarks/amr_kirsch_3d.png)
 

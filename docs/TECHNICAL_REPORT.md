@@ -1,11 +1,11 @@
 # OSOP – Technical Report: Verification and Benchmark Results
 
-**Software:** OSOP 0.6.0 – Open Structural Optimization Platform (development version)
+**Software:** OSOP 0.7.0 – Open Structural Optimization Platform (development version)
 **Author:** D. Nguyen Kien, School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam. Email: d.nguyenkien@haui.edu.vn or nkdung@hotmail.com
 **Date:** 6 December 2026
 **License:** MIT. © 2026 D. Nguyen Kien.
 
-This report describes what OSOP 0.6.0 implements and how it was verified. All figures and numbers come from `osop bench run -o docs/benchmarks`. The full JSON results are stored in `docs/benchmarks/`, together with library versions, parameters and run times. Running the same command reproduces them.
+This report describes what OSOP 0.7.0 implements and how it was verified. All figures and numbers come from `osop bench run -o docs/benchmarks`. The full JSON results are stored in `docs/benchmarks/`, together with library versions, parameters and run times. Running the same command reproduces them.
 
 ---
 
@@ -14,10 +14,10 @@ This report describes what OSOP 0.6.0 implements and how it was verified. All fi
 | Area | Implemented | Verification |
 |---|---|---|
 | CAD and meshing | Parametric OpenCASCADE geometry, STEP/IGES/BREP import, STEP export, 2D/3D Gmsh meshing | 7 tests; figures `docs/figures/cad_mesh_*.png` |
-| Finite element analysis | Linear static elasticity: bar2, tri3, tri6, quad4, tet4, tet10, plane frames (beam2); modal analysis | 7 benchmarks against analytical solutions and CalculiX |
+| Finite element analysis | Linear static elasticity: bar2, tri3, tri6, quad4, quad8, quad9, tet4, tet10, hex8, hex20, plane frames (beam2); modal analysis; heat conduction, thermal stress, dynamics, hyperelasticity, J2 plasticity; AMG/PETSc solvers | 14 benchmarks against analytical solutions and CalculiX |
 | Optimization | SIMP topology (OC, Heaviside projection), BESO, several load cases, stress-based and frequency topology, gradient-based topology with several constraints (IPOPT), truss and frame sizing, RBF shape with adjoint gradients | 11 benchmarks with literature, closed-form or comparative references |
-| Adaptive mesh refinement | ZZ error estimator, adaptive FEM and adaptive topology optimization in 2D and 3D | 3 benchmarks against uniform refinement |
-| Workflow | JSON project files with validation, command-line interface, Python API, MCP server, provenance records | 17 example projects; workflow and MCP tests |
+| Adaptive mesh refinement | ZZ error estimator (SPR for quadratic elements), adaptive FEM with linear or quadratic elements, adaptive topology optimization in 2D and 3D | 4 benchmarks against uniform refinement |
+| Workflow | JSON project files with validation, command-line interface, Python API, MCP server, provenance records | 24 example projects; workflow and MCP tests |
 
 **Test suite:** 100/100 tests pass (`pytest -q`). **Benchmark Hub:** 21/21 benchmarks pass (about 12 min; the three IPOPT benchmarks are skipped without IPOPT).
 
@@ -48,18 +48,19 @@ This report describes what OSOP 0.6.0 implements and how it was verified. All fi
 ## 2. Finite element analysis
 
 **Implemented:**
-- elements: bar2, tri3 (CST), quad4 (2×2 Gauss), tet4, and the isoparametric quadratic tri6 (3-point rule) and tet10 (4-point rule), with mid-nodes on the curved CAD geometry;
+- elements: bar2, tri3 (CST), quad4 (2×2 Gauss), tet4, hex8 (2×2×2 Gauss), and the isoparametric quadratic tri6 (3-point rule), tet10 (4-point rule), quad8 and quad9 (3×3 Gauss) and hex20 (3×3×3 Gauss), with mid-nodes on the curved CAD geometry. Hexahedral meshes of general geometry come from Gmsh's tetrahedron subdivision; `quadratic()` converts linear meshes;
 - vectorised sparse assembly;
 - loads: nodal forces, surface tractions on straight or curved facets (Gauss quadrature, position-dependent tractions allowed) and prescribed displacements;
-- solvers: direct (SuperLU) and preconditioned CG.
+- loads also include normal pressures;
+- solvers: direct (SuperLU), CG with Jacobi or smoothed-aggregation AMG preconditioning (pyamg, rigid body modes as near-null space), PETSc CG + GAMG (optional), and an automatic choice by problem size.
 
 | Benchmark | Reference | Result | Criterion |
 |---|---|---|---|
-| `fem_patch_test` | Linear field (tri3, quad4, tet4); quadratic pure-bending field (tri6, tet10) | Error **~1e-14** for all five elements | < 1e-8 ✅ |
-| `fem_cantilever_timoshenko` | Exact Timoshenko–Goodier elasticity solution | quad4 tip deflection error **0.18%**. Energy-norm rate **1.00** (quad4), **0.97** (tri3); theory: 1. tri6: tip error **1.2e-6**, rate **1.91** (theory 2) | ✅ |
+| `fem_patch_test` | Linear field (all solid elements, curved quad8/quad9 and unstructured hex meshes); quadratic pure-bending field (tri6, tet10; quad8, quad9, hex20 on graded affine grids) | Error **1e-15 to 3e-13** for all twelve cases | < 1e-8 ✅ |
+| `fem_cantilever_timoshenko` | Exact Timoshenko–Goodier elasticity solution | quad4 tip deflection error **0.18%**. Energy-norm rate **1.00** (quad4), **0.97** (tri3); theory: 1. tri6: tip error **1.2e-6**, rate **1.91** (theory 2). quad8 / quad9: tip error **6.5e-7 / 1.1e-6**, rate **2.00** | ✅ |
 | `fem_kirsch_plate` | Plate with a hole, exact Kirsch tractions | Kt: 2.25 → 2.68 → 2.78 → **2.89** (exact 3.0, error 3.7%). Rate **1.00** | ✅ |
-| `fem_crosscheck_calculix` | CalculiX 2.21, same mesh, loads and constraints | 3D tet4: difference **3.7e-7**; tet10 (C3D10): **2.2e-7**. 2D: 0.29% (CalculiX expands 2D elements into solid elements) | ✅ |
-| `fem_3d_cantilever` | Timoshenko beam theory | tet4: 46% → 16% → **5.6%** (17 517 DOF; linear tets are stiff in bending). tet10: **0.92%** with 2 997 DOF | ✅ |
+| `fem_crosscheck_calculix` | CalculiX 2.21, same mesh, loads and constraints | 3D tet4: difference **3.7e-7**; tet10 (C3D10): **2.2e-7**; hex8 (C3D8): **2.8e-7**; hex20 (C3D20, 56 799 DOF): **2.2e-7**. 2D: tri3 0.29%, quad8 0.15% (CalculiX expands 2D elements into solid elements) | ✅ |
+| `fem_3d_cantilever` | Timoshenko beam theory | tet4: 46% → 16% → **5.6%** (17 517 DOF; linear tets are stiff in bending). tet10: **0.92%** with 2 997 DOF. Structured hex8: 36% → 13% → 4.2%; hex20: **2.0%** with one element through the thickness (384 DOF), **1.0%** with two | ✅ |
 
 Reactions balance the applied loads to machine precision (`test_equilibrium_reactions`).
 
@@ -75,7 +76,34 @@ The second frequency is slightly below beam theory because the 2D model includes
 
 **Plane frames** (`fem_frame_beams`). Euler–Bernoulli beam-column, 3 DOF per node. Cantilever tip deflection and root stress, the centre deflection of a fixed–fixed beam with a central load, and an inclined cantilever (axial and transverse response): all errors below 2e-12 (the element is exact for nodal loads).
 
+**Large models** (`fem_large_model_solvers`). Structured hex8 cantilever, 107 163 DOF, one core:
+
+| Solver | Solve time | Iterations | Difference to direct |
+|---|---|---|---|
+| SuperLU (direct) | 357 s | – | – |
+| CG + smoothed-aggregation AMG (pyamg) | **5.0 s** (setup 2.8 s) | 19 | 7e-12 |
+| PETSc CG + GAMG (petsc4py) | 5.4 s | 20 | 1e-10 |
+
+AMG iterations stay nearly constant under refinement, so the gap grows with model size. PETSc (GAMG) runs through the same interface when petsc4py is installed.
+
 ![Bracket stress](figures/fem_bracket_vonmises.png)
+
+### 2.1 Heat transfer, dynamics and nonlinear analysis
+
+| Benchmark | Reference | Result |
+|---|---|---|
+| `fem_heat_conduction` | radial conduction in a cylinder (curved tri6 / quad8 meshes); flux + convection bar; heat source slab | max nodal error **1.2e-5** (tri6) and **5.8e-6** (quad8) of the inner temperature, heat rate error 3e-7 / 8e-9; the other two exact (3e-12) |
+| `fem_transient_heat` | decay of the fundamental mode; sudden surface temperature (Fourier series) | time convergence rate **2.00** (Crank–Nicolson) and **0.97** (backward Euler); step response error 0.2% |
+| `fem_thermal_stress` | free body with a linear temperature, fully constrained body, thermal bending of a beam | zero stress (1e-14), \(-E\alpha\Delta T/(1-\nu)\) or \(/(1-2\nu)\), tip deflection \(\kappa L^2/2\): all exact to round-off |
+| `fem_dynamics` | exact modal superposition of the same discrete cantilever | Newmark error rate **1.97** (theory 2); step-load amplification **1.96**; harmonic response with Rayleigh damping error **2e-10**; resonance at f1 |
+| `fem_hyperelastic` | homogeneous uniaxial stretch (neo-Hookean); elastica, Mattiasson (1981) | stress exact (2e-11), 3 Newton iterations per step; tip displacements within **8e-5 L** for \(PL^2/EI\) = 1, 2, 5, 10 |
+| `fem_plasticity` | uniaxial loading, unloading and reverse yielding; thick cylinder under pressure (Hill) | stress path exact (2e-11 σy); plastic radius within **0.1%**; outer displacement within 2% (ν = 0.49 vs incompressible theory); equilibrium up to 99.94% of the limit pressure, none above it |
+
+Both nonlinear tangents are consistent (checked against finite differences in the tests), so Newton converges quadratically. The models: total Lagrangian neo-Hookean hyperelasticity (2D plane strain), small-strain J2 plasticity with linear isotropic hardening (3D and plane strain), Newton–Raphson with load stepping and automatic step halving.
+
+![Elastica](benchmarks/hyperelastic_elastica.png)
+
+![Plasticity](benchmarks/plasticity.png)
 
 ## 3. Optimization
 
@@ -309,18 +337,29 @@ Results:
 
 Adaptive topology optimization uses the same machinery in 3D (`test_adaptive_topology_3d`).
 
+### 4.5 AMR with quadratic elements (`amr_kirsch_quadratic`)
+**Estimator.** For quadratic elements the recovered strain comes from superconvergent patch recovery (SPR): around each vertex, a complete quadratic polynomial is fitted by least squares to the strains at the sampling points of the patch (stiffness rule of tri6/tet10, reduced Gauss points of quad8/quad9/hex20) and evaluated at the patch nodes. A linear strain field is recovered exactly (tested for all five quadratic elements). The size update uses \(h_{new} = h(\eta_t/\eta_e)^{1/(2+d/2)}\).
+
+| Problem | Final adaptive mesh | Uniform DOF for the same error | Effectivity |
+|---|---|---|---|
+| 2D Kirsch plate, tri6 | 22 398 DOF, error 1.8e-4 | **7.0×** more | 0.96–1.00 |
+| 3D thick plate, tet10 | 14 661 DOF, error 2.8e-3 | **5.6×** more | 0.89–0.92 |
+
+![Quadratic AMR](benchmarks/amr_kirsch_quadratic.png)
+
 ## 5. Workflow
 
-One JSON project file describes the whole chain: geometry → mesh → material → constraints and loads → optimization. `osop validate` checks it without solving, and `osop run` produces a result folder with provenance. Seventeen example projects are in `examples/`.
+One JSON project file describes the whole chain: geometry → mesh → material → constraints and loads → optimization. `osop validate` checks it without solving, and `osop run` produces a result folder with provenance. Twenty-four example projects are in `examples/`.
 
 ## 6. Limitations
 
 | Item | Status |
 |---|---|
 | FreeCAD workbench | Not available yet. OSOP shares the OpenCASCADE kernel and imports STEP files exported from FreeCAD. |
-| FEM core language | Python + NumPy/SciPy (vectorised). Fast enough for about 10⁵ DOF in 2D. Assembly and solve can move to C++ or PETSc for large models. |
-| Element order | Linear and quadratic triangles/tetrahedra; quad8/quad9 and hexahedra are not available. The ZZ estimator and AMR use linear elements. |
-| AMR | Triangles (2D) and tetrahedra (3D). In 3D the size field is interpolated by inverse-distance weighting. |
+| FEM core language | Python + NumPy/SciPy (vectorised). 3D models above 10⁵ DOF use AMG-preconditioned CG (pyamg) or PETSc; assembly is vectorised but single-threaded, and the element arrays need memory proportional to elements × (element DOF)². |
+| Elements | Linear and quadratic triangles, quadrilaterals, tetrahedra and hexahedra (no 27-node hexahedra, no reduced integration or incompatible modes, so hex8/quad4 are stiff in bending). Hexahedral meshes of general geometry come from tetrahedron subdivision and are irregular. |
+| AMR | Remeshing with triangles (2D) and tetrahedra (3D) of order 1 or 2; quadrilateral and hexahedral meshes are not adapted. In 3D the size field is interpolated by inverse-distance weighting. |
+| Nonlinear and multiphysics | Hyperelasticity: dead loads, 2D plane strain only, no follower pressure, no arc-length control (snap-through and buckling paths are not followed). Plasticity: small strain, isotropic hardening, plane strain and 3D (no plane stress). Thermal coupling is one-way (temperature → stress). Dynamics: linear, homogeneous supports. None of these analyses is coupled with optimization yet. |
 | Topology | OC and BESO: compliance (one or several load cases), stress (BESO, weighted with compliance) and fundamental frequency objectives with one volume constraint. IPOPT/SLSQP (optional): any objective with several volume, compliance, stress and frequency constraints (section 3.10), at a higher computational cost. Stress and frequency responses are 2D-tested only and are not combined with adaptive refinement. |
 | Frequency | OC heuristic with a step safeguard: ω1 oscillates at high projection sharpness (section 3.7). |
 | RBF shape | Adjoint gradients with semi-analytic element derivatives; the hole parametrization is polar (star-shaped holes). |
@@ -330,8 +369,8 @@ One JSON project file describes the whole chain: geometry → mesh → material 
 ## 7. Reproduction
 
 ```bash
-pip install -e ".[dev,mcp,ipopt]" && pytest -q      # all tests
-osop bench run -o docs/benchmarks             # 21 benchmarks + figures
+pip install -e ".[dev,mcp,ipopt,amg]" && pytest -q   # all tests
+osop bench run -o docs/benchmarks             # 29 benchmarks + figures
 python examples/make_figures.py               # CAD/mesh and FEM figures
 ```
 

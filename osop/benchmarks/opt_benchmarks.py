@@ -343,6 +343,96 @@ def amr_kirsch_3d(level: str = "full", outdir=None):
                          "estimator effectivity in [0.7, 1.3]", "passed": bool(ok)}
 
 
+@benchmark("amr_kirsch_quadratic", group="AMR", description=(
+    "Error-driven AMR with quadratic elements: tri6 on the 2D Kirsch plate and tet10 on the thick "
+    "3D plate (plane strain, exact Kirsch solution). ZZ estimator with superconvergent patch "
+    "recovery (SPR), equidistribution with the h^(2 + dim/2) element error model, vs uniform "
+    "quadratic meshes, measured with the EXACT energy error."))
+def amr_kirsch_quadratic(level: str = "full", outdir=None):
+    from .analytic import kirsch_stress_3d, kirsch_traction
+    mat = Material(1.0, 0.3)
+    out, figs = {}, []
+    # 2D, tri6
+    spec2 = {"type": "plate_with_hole", "W": 5, "H": 5, "R": 1}
+
+    def lcf2(m):
+        return kirsch_problem(0, mesh=m)[1]
+
+    def ex2(m, u):
+        return energy_error(m, mat, u, kirsch_stress)
+
+    # 3D, tet10
+    spec3 = {"type": "plate_with_hole_3d", "W": 5.0, "H": 5.0, "R": 1.0, "T": 0.5}
+    right, top = kirsch_traction(1.0, 1.0)
+
+    def pad(f):
+        return lambda p: np.column_stack([f(p[:, :2]), np.zeros(len(p))])
+
+    def lcf3(m):
+        return LoadCase(
+            bcs=[DirichletBC(m.node_sets["left"], (0,)), DirichletBC(m.node_sets["bottom"], (1,)),
+                 DirichletBC(np.concatenate([m.node_sets["front"], m.node_sets["back"]]), (2,))],
+            loads=[TractionLoad(m.facet_sets["right"], pad(right)), TractionLoad(m.facet_sets["top"], pad(top))])
+
+    def ex3(m, u):
+        return energy_error(m, mat, u, lambda p: kirsch_stress_3d(p, nu=mat.nu))
+
+    full = level == "full"
+    cases = {
+        "tri6_2d": (spec2, lcf2, ex2, AMROptions(target_rel_error=2e-4 if full else 1e-3, max_cycles=7, order=2,
+                                                  h_max=2.0), [0.4, 0.2, 0.1, 0.05] if full else [0.4, 0.2, 0.1],
+                    (0.8, 1.25)),
+        "tet10_3d": (spec3, lcf3, ex3, AMROptions(target_rel_error=3e-3 if full else 6e-3, max_cycles=5, order=2,
+                                                   h_max=1.5, h_min=0.03), [0.8, 0.5, 0.35, 0.25] if full
+                     else [0.8, 0.5, 0.35], (0.7, 1.3)),
+    }
+    ok = True
+    for name, (spec, lcf, ex, opts, hs, eff_rng) in cases.items():
+        hist = adaptive_fem(spec, 1.0, mat, lcf, opts, ex)
+        uni = []
+        for h in hs:
+            mm = M.generate(spec, h=h, order=2)
+            r = solve(mm, mat, lcf(mm))
+            e, n = ex(mm, r.u)
+            uni.append({"h": h, "n_dofs": int(mm.n_dofs), "exact_rel_error": e / n})
+        ad = [{k: v for k, v in rec.items() if k not in ("mesh", "u")} for rec in hist]
+        slope, icpt = np.polyfit(np.log([u["exact_rel_error"] for u in uni]), np.log([u["n_dofs"] for u in uni]), 1)
+        final = ad[-1]
+        needed = float(np.exp(icpt + slope * np.log(final["exact_rel_error"])))
+        eff = [a["effectivity"] for a in ad[1:]]
+        out[name] = {"adaptive": ad, "uniform": uni, "uniform_dofs_for_same_error": needed,
+                     "dof_saving_factor": needed / final["n_dofs"], "effectivity_range": [min(eff), max(eff)]}
+        ok = ok and needed / final["n_dofs"] > 2 and eff_rng[0] < min(eff) and max(eff) < eff_rng[1]
+        if name == "tri6_2d":
+            out[name]["final_mesh"] = hist[-1]["mesh"]
+    path = _out(outdir, "amr_kirsch_quadratic.png")
+    if path:
+        fig, axs = plt.subplots(1, 3, figsize=(15, 4.4))
+        for ax, name in zip(axs[:2], cases):
+            d = out[name]
+            ax.loglog([u["n_dofs"] for u in d["uniform"]], [u["exact_rel_error"] for u in d["uniform"]], "o-",
+                      label="uniform")
+            ax.loglog([a["n_dofs"] for a in d["adaptive"]], [a["exact_rel_error"] for a in d["adaptive"]], "s-",
+                      label="adaptive (exact)")
+            ax.loglog([a["n_dofs"] for a in d["adaptive"]], [a["est_rel_error"] for a in d["adaptive"]], "x--",
+                      label="adaptive (SPR estimate)")
+            ax.set_title(name.replace("_", " "))
+            ax.set_xlabel("DOF")
+            ax.set_ylabel("relative energy error")
+            ax.grid(alpha=0.3, which="both")
+            ax.legend()
+        viz.plot_mesh(out["tri6_2d"]["final_mesh"], ax=axs[2], lw=0.15, title="final adaptive tri6 mesh")
+        axs[2].set_xlim(0, 3)
+        axs[2].set_ylim(0, 3)
+        viz.save(fig, path)
+        figs.append(path)
+    out["tri6_2d"].pop("final_mesh")
+    return {"metrics": out, "figures": figs,
+            "criterion": "for tri6 and tet10, uniform quadratic refinement needs > 2x more DOF for the same "
+                         "exact error; SPR effectivity in [0.8, 1.25] (2D) and [0.7, 1.3] (3D) after the "
+                         "first cycle", "passed": bool(ok)}
+
+
 # --------------------------------------------------------------------------- adaptive topology
 BRACKET_MAT = Material(E=70e3, nu=0.33, thickness=8.0, name="aluminium (MPa, mm)")
 

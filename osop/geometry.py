@@ -145,6 +145,29 @@ def plate_with_hole(spec):
     }
 
 
+@builder("ring")
+def ring(spec):
+    """Quarter of an annulus (thick-walled cylinder in plane strain, pipes, discs) with inner
+    radius a and outer radius b; boundaries inner, outer, left (x = 0) and bottom (y = 0)."""
+    a, b = spec["a"], spec["b"]
+    occ = gmsh.model.occ
+    outer = occ.addDisk(0, 0, 0, b, b)
+    inner = occ.addDisk(0, 0, 0, a, a)
+    box = occ.addRectangle(0, 0, 0, b, b)
+    ann, _ = occ.cut([(2, outer)], [(2, inner)])
+    occ.intersect(ann, [(2, box)])
+    occ.synchronize()
+    return {
+        "boundaries": {
+            "inner": _curves_on_circle(0, 0, a),
+            "outer": _curves_on_circle(0, 0, b),
+            "left": _bbox_entities(1, 0, a, 0, 0, b, 0),
+            "bottom": _bbox_entities(1, a, 0, 0, b, 0, 0),
+        },
+        "regions": {"domain": [t for _, t in gmsh.model.getEntities(2)]},
+    }
+
+
 def _bracket_holes(spec):
     L, H = spec.get("L", 120.0), spec.get("H", 60.0)
     r = spec.get("r_hole", 5.0)

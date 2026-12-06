@@ -39,7 +39,7 @@ def cmd_mesh(a):
     from . import io
     from . import mesh as M
     spec = _json_or_file(a.spec)
-    m = M.generate(spec, h=a.size, quad=a.quad)
+    m = M.generate(spec, h=a.size, quad=a.quad, order=a.order)
     print(json.dumps(m.summary(), indent=2))
     if a.output:
         if a.output.endswith(".vtu"):
@@ -120,7 +120,8 @@ def main(argv=None):
     m = sub.add_parser("mesh", help="mesh a geometry spec (JSON file or string)")
     m.add_argument("spec")
     m.add_argument("-s", "--size", type=float, default=1.0)
-    m.add_argument("--quad", action="store_true")
+    m.add_argument("--quad", action="store_true", help="quadrilaterals (2D) or hexahedra (3D)")
+    m.add_argument("--order", type=int, default=1, choices=(1, 2), help="element order")
     m.add_argument("-o", "--output", help=".vtu or .png")
     m.set_defaults(fn=cmd_mesh)
     c = sub.add_parser("cad", help="export a parametric geometry to STEP/BREP")

@@ -37,7 +37,7 @@ jobs:
       - name: Install system packages
         run: sudo apt-get update -q && sudo apt-get install -y -q $APT_PACKAGES
       - name: Install OSOP
-        run: pip install -e ".[dev,mcp,ipopt]"
+        run: pip install -e ".[dev,mcp,ipopt,amg]"
       - name: Run tests
         run: pytest -q -m "not slow"
 
@@ -54,7 +54,7 @@ jobs:
       - name: Install system packages
         run: sudo apt-get update -q && sudo apt-get install -y -q $APT_PACKAGES
       - name: Install OSOP
-        run: pip install -e ".[dev,mcp,ipopt]"
+        run: pip install -e ".[dev,mcp,ipopt,amg]"
       - name: Run slow tests
         run: pytest -q -m slow
       - name: Run all benchmarks (quick mode)

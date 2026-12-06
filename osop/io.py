@@ -13,7 +13,8 @@ import numpy as np
 
 from .model import Material, Mesh
 
-VTK_CELL = {"bar2": 3, "tri3": 5, "quad4": 9, "tet4": 10, "tri6": 22, "tet10": 24}
+VTK_CELL = {"bar2": 3, "tri3": 5, "quad4": 9, "tet4": 10, "tri6": 22, "tet10": 24, "quad8": 23,
+            "quad9": 28, "hex8": 12, "hex20": 25}
 
 
 def write_vtu(path: str, mesh: Mesh, point_data: dict | None = None, cell_data: dict | None = None):
@@ -71,7 +72,8 @@ def write_json(path: str, data) -> str:
 
 
 # --------------------------------------------------------------------------- CalculiX
-CCX_ELEMENT = {"tri3": "CPS3", "quad4": "CPS4", "tet4": "C3D4", "tri6": "CPS6", "tet10": "C3D10"}
+CCX_ELEMENT = {"tri3": "CPS3", "quad4": "CPS4", "tet4": "C3D4", "tri6": "CPS6", "tet10": "C3D10",
+               "quad8": "CPS8", "hex8": "C3D8", "hex20": "C3D20"}
 
 
 def write_ccx_inp(path: str, mesh: Mesh, material: Material, F: np.ndarray,
@@ -88,7 +90,9 @@ def write_ccx_inp(path: str, mesh: Mesh, material: Material, F: np.ndarray,
         lines.append(f"{i + 1}, {xyz[0]:.15g}, {xyz[1]:.15g}, {xyz[2]:.15g}")
     lines.append(f"*ELEMENT, TYPE={CCX_ELEMENT[mesh.etype]}, ELSET=EALL")
     for i, e in enumerate(mesh.elements):
-        lines.append(f"{i + 1}, " + ", ".join(str(n + 1) for n in e))
+        ids = [str(i + 1)] + [str(n + 1) for n in e]
+        # CalculiX reads at most 16 entries per line: continue long records on the next line
+        lines += [", ".join(ids[k:k + 16]) + ("," if k + 16 < len(ids) else "") for k in range(0, len(ids), 16)]
     lines += ["*MATERIAL, NAME=MAT", "*ELASTIC", f"{material.E:.15g}, {material.nu:.15g}",
               "*SOLID SECTION, ELSET=EALL, MATERIAL=MAT"]
     if d == 2:

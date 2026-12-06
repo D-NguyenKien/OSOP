@@ -1,0 +1,11 @@
+{
+  "name": "ring_thermal_stress",
+  "description": "Thick-walled pipe (quarter model, plane strain): steady heat conduction from a hot inner surface to a convectively cooled outer surface, then the thermal stress",
+  "geometry": {"type": "ring", "a": 50.0, "b": 80.0},
+  "mesh": {"h": 4.0, "order": 2},
+  "material": {"E": 200000, "nu": 0.3, "plane": "strain", "k": 0.05, "alpha": 1.2e-5, "name": "steel (MPa, mm, W/mm/K)"},
+  "thermal": {"temperatures": [{"set": "inner", "value": 300.0}],
+              "loads": [{"type": "convection", "set": "outer", "h": 0.0005, "T_inf": 20.0}]},
+  "analysis": {"type": "thermal_stress", "T_ref": 20.0},
+  "boundary_conditions": [{"set": "left", "components": [0]}, {"set": "bottom", "components": [1]}]
+}
