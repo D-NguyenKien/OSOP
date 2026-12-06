@@ -1,9 +1,9 @@
 # OSOP – Technical Report: Verification and Benchmark Results
 
 **Software:** OSOP 0.3.0 – Open Structural Optimization Platform (development version)
-**Author:** Dr. D. Nguyen Kien, School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam. Email: d.nguyenkien@haui.edu.vn or nkdung@hotmail.com
+**Author:** D. Nguyen Kien, School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam. Email: d.nguyenkien@haui.edu.vn or nkdung@hotmail.com
 **Date:** 6 December 2026
-**License:** MIT. © 2026 Dr. D. Nguyen Kien.
+**License:** MIT. © 2026 D. Nguyen Kien.
 
 This report describes what OSOP 0.3.0 implements and how it was verified. All figures and numbers come from `osop bench run -o docs/benchmarks`. The full JSON results are stored in `docs/benchmarks/`, together with library versions, parameters and run times. Running the same command reproduces them.
 
@@ -164,4 +164,4 @@ python examples/make_figures.py               # CAD/mesh and FEM figures
 ```
 
 ---
-© 2026 Dr. D. Nguyen Kien. Released under the MIT License. The copyright belongs to the author, who is currently working at Hanoi University of Industry (HaUI), Hanoi, Vietnam.
+© 2026 D. Nguyen Kien. Released under the MIT License. The copyright belongs to the author, who is currently working at Hanoi University of Industry (HaUI), Hanoi, Vietnam.

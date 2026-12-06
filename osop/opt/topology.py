@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Dr. D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
+# Copyright (c) 2026 D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
 """Topology optimisation: SIMP interpolation + density filter + Optimality Criteria (OC).
 
 Works on any osop Mesh (structured quad grids, unstructured tri/quad/tet meshes),

@@ -1,6 +1,6 @@
 # Authors
 
-**Dr. D. Nguyen Kien** – author and copyright holder
+**D. Nguyen Kien** – author and copyright holder
 School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam
 Email: d.nguyenkien@haui.edu.vn or nkdung@hotmail.com
 

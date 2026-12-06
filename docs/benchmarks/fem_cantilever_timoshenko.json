@@ -65,8 +65,8 @@
   "runtime_s": 0.101,
   "provenance": {
     "osop_version": "0.3.0",
-    "software_author": "Dr. D. Nguyen Kien",
-    "copyright": "Copyright (c) 2026 Dr. D. Nguyen Kien",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
     "python": "3.13.18",
     "numpy": "2.5.3",

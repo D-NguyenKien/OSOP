@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Dr. D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
+# Copyright (c) 2026 D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
 """Meshing with the Gmsh API: geometry spec -> osop.model.Mesh.
 
 Supports global size, local refinement near named boundaries, quad recombination

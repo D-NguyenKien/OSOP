@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Dr. D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
+# Copyright (c) 2026 D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
 """Shape optimisation with radial-basis-function (RBF) mesh morphing.
 
 Design variables move control points on a boundary (here: radial offsets of a hole

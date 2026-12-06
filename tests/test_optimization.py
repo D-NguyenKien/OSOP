@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Dr. D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
+# Copyright (c) 2026 D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
 """Optimisation (sizing, RBF shape, SIMP-OC) and adaptive mesh refinement."""
 import numpy as np
 import pytest

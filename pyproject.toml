@@ -10,10 +10,10 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [
-  {name = "Dr. D. Nguyen Kien", email = "d.nguyenkien@haui.edu.vn"},
-  {name = "Dr. D. Nguyen Kien", email = "nkdung@hotmail.com"},
+  {name = "D. Nguyen Kien", email = "d.nguyenkien@haui.edu.vn"},
+  {name = "D. Nguyen Kien", email = "nkdung@hotmail.com"},
 ]
-maintainers = [{name = "Dr. D. Nguyen Kien", email = "d.nguyenkien@haui.edu.vn"}]
+maintainers = [{name = "D. Nguyen Kien", email = "d.nguyenkien@haui.edu.vn"}]
 keywords = ["structural optimization", "topology optimization", "finite element method",
             "adaptive mesh refinement", "shape optimization", "sizing", "gmsh"]
 classifiers = [

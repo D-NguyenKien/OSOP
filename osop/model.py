@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Dr. D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
+# Copyright (c) 2026 D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
 """Common data model shared by every OSOP module.
 
 Geometry -> Mesh -> Material/BCs/Loads -> Results, plus provenance.

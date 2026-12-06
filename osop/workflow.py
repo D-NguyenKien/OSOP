@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Dr. D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
+# Copyright (c) 2026 D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
 """Integrated workflow: one project file -> CAD -> Mesh -> FEM -> Optimisation -> Results.
 
 A project is a JSON document (see examples/*.json).  Every run writes a self-contained

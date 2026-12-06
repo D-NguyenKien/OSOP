@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Dr. D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
+# Copyright (c) 2026 D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
 """Command line interface:  osop <command> ...
 
   osop run PROJECT.json [-o OUTDIR]        run an integrated CAD-Mesh-FEM-Optimisation project

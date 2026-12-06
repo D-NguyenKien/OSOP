@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Dr. D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
+# Copyright (c) 2026 D. Nguyen Kien. Part of OSOP, released under the MIT License (see LICENSE).
 """Parametric CAD geometry built on the OpenCASCADE kernel (through the Gmsh API).
 
 A geometry is described by a JSON-serialisable *spec* dict, e.g.
