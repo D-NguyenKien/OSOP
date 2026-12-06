@@ -1,0 +1,40 @@
+# This CITATION.cff file is read by GitHub ("Cite this repository") and by Zenodo
+# when a GitHub release is archived. After Zenodo assigns a DOI, add it below
+# (see the "doi" and "identifiers" placeholders) and, if available, your ORCID iD.
+cff-version: 1.2.0
+message: "If you use OSOP in your research, please cite it using the metadata below."
+type: software
+title: "OSOP - Open Structural Optimization Platform"
+abstract: >-
+  OSOP is an open, adaptive and AI-ready computational platform for structural
+  optimization in mechanical and automotive engineering. It connects CAD,
+  meshing, finite element analysis, optimization and adaptive mesh refinement
+  in one reproducible workflow: parametric OpenCASCADE geometry and Gmsh
+  meshing; verified linear elastic FEM; SIMP-OC topology optimization, truss
+  sizing and RBF shape optimization; error-driven adaptive mesh refinement
+  inside the optimization loop; and a Benchmark Hub with provenance records.
+authors:
+  - given-names: "D."
+    family-names: "Nguyen Kien"
+    email: "d.nguyenkien@haui.edu.vn"
+    affiliation: "School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam"
+    # orcid: "https://orcid.org/0000-0000-0000-0000"
+version: "0.3.0"
+date-released: "2026-12-06"
+license: MIT
+repository-code: "https://github.com/D-NguyenKien/OSOP"
+url: "https://github.com/D-NguyenKien/OSOP"
+# doi: "10.5281/zenodo.XXXXXXX"
+keywords:
+  - structural optimization
+  - topology optimization
+  - shape optimization
+  - sizing optimization
+  - finite element method
+  - adaptive mesh refinement
+  - SIMP
+  - radial basis functions
+  - Gmsh
+  - OpenCASCADE
+  - mechanical engineering
+  - automotive engineering

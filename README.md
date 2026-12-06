@@ -154,8 +154,21 @@ All 10 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 
 ## How to cite
 
-> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (version 0.3.0) [Computer software].
-> School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam.
+If you use OSOP in your research, please cite it. Citation metadata is provided in [`CITATION.cff`](CITATION.cff); GitHub's **"Cite this repository"** button exports it as APA or BibTeX.
+
+> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (Version 0.3.0) [Computer software].
+> https://github.com/D-NguyenKien/OSOP
+
+```bibtex
+@software{NguyenKien_OSOP_2026,
+  author  = {Nguyen Kien, D.},
+  title   = {{OSOP - Open Structural Optimization Platform}},
+  version = {0.3.0},
+  year    = {2026},
+  url     = {https://github.com/D-NguyenKien/OSOP},
+  license = {MIT}
+}
+```
 
 ## Copyright and license
 
