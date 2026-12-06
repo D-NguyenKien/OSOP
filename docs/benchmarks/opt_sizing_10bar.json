@@ -44,9 +44,9 @@
   "name": "opt_sizing_10bar",
   "group": "OPT",
   "description": "Classic 10-bar truss (P=100 kips, E=1e4 ksi, rho=0.1 lb/in3, |stress|<=25 ksi, |u|<=2 in, A>=0.1 in2). Literature optimum 5060.8 lb (Haftka & Gurdal); stress-only case 1593.2 lb.",
-  "runtime_s": 0.167,
+  "runtime_s": 0.164,
   "provenance": {
-    "osop_version": "0.7.0",
+    "osop_version": "0.8.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -55,11 +55,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T16:53:43",
+    "timestamp": "2026-12-06T19:15:41",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "c2c68ad"
+    "git_commit": "32e8dc8"
   }
 }

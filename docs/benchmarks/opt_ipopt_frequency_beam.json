@@ -23,9 +23,9 @@
   "name": "opt_ipopt_frequency_beam",
   "group": "OPT",
   "description": "Clamped-clamped beam 8 x 1, V = 0.5: maximum fundamental eigenfrequency with the bound formulation (max beta, beta <= lambda_i) solved by IPOPT, against the SIMP-OC result on the same mesh; NLP gradients against finite differences.",
-  "runtime_s": 147.908,
+  "runtime_s": 137.971,
   "provenance": {
-    "osop_version": "0.7.0",
+    "osop_version": "0.8.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -34,11 +34,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T17:45:14",
+    "timestamp": "2026-12-06T19:25:34",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "17e3ae4"
+    "git_commit": "32e8dc8"
   }
 }

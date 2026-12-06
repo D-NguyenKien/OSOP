@@ -125,9 +125,9 @@
   "name": "fem_plasticity",
   "group": "FEM",
   "description": "Small-strain J2 plasticity: (a) uniaxial loading, unloading and reverse yielding of a cube with linear isotropic hardening (exact stress path); (b) thick-walled cylinder under internal pressure in plane strain, elastic-perfectly plastic (Hill): radius of the plastic zone, outer displacement and limit pressure 2 sigma_y ln(b/a) / sqrt(3).",
-  "runtime_s": 7.176,
+  "runtime_s": 7.096,
   "provenance": {
-    "osop_version": "0.7.0",
+    "osop_version": "0.8.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -136,11 +136,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T17:04:00",
+    "timestamp": "2026-12-06T19:40:33",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "c2c68ad"
+    "git_commit": "32e8dc8"
   }
 }

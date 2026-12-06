@@ -17,7 +17,7 @@ import numpy as np
 from . import io, viz
 from .model import Material, Mesh
 
-PHYSICS_TYPES = ("heat", "transient_heat", "thermal_stress", "dynamic", "harmonic", "nonlinear")
+PHYSICS_TYPES = ("heat", "transient_heat", "thermal_stress", "dynamic", "harmonic", "nonlinear", "buckling")
 THERMAL_LOADS = ("flux", "convection", "source")
 AMPLITUDES = ("step", "ramp", "sine", "pulse")
 
@@ -108,6 +108,8 @@ def validate_physics(project: dict, an: dict, errors: list, warnings: list):
                 errors.append(f"transient_heat needs analysis.{key}")
         if not 0 <= float(an.get("theta", 1.0)) <= 1:
             errors.append("analysis.theta must lie in [0, 1]")
+    if kind == "buckling" and int(an.get("n_modes", 4)) < 1:
+        errors.append("analysis.n_modes must be >= 1")
     if kind == "thermal_stress" and float(mat.get("alpha", 0.0)) == 0:
         warnings.append("material.alpha is 0: the temperature field produces no thermal stress")
     if kind in ("dynamic", "harmonic"):
@@ -139,6 +141,23 @@ def run_physics(project: dict, mesh: Mesh, mat: Material, lcf, outdir: str, step
     an = project["analysis"]
     kind = an["type"]
     res = {}
+    if kind == "buckling":
+        from .fem.buckling import linear_buckling
+        n_modes = int(an.get("n_modes", 4))
+        step(f"linear buckling analysis ({n_modes} modes)")
+        b = linear_buckling(mesh, mat, lcf(mesh), n_modes)
+        res.update({"load_factors": b.load_factors.tolist(), "critical_load_factor": float(b.load_factors[0]),
+                    "max_prebuckling_displacement": float(np.abs(b.u).max())})
+        pdata = {"prebuckling_displacement": b.u.reshape(-1, mesh.dim)}
+        pdata.update({f"mode_{k + 1}": b.modes[:, k].reshape(-1, mesh.dim) for k in range(len(b.load_factors))})
+        io.write_vtu(os.path.join(outdir, "results.vtu"), mesh, point_data=pdata)
+        if mesh.dim == 2:
+            phi = b.modes[:, 0].reshape(-1, 2)
+            ax = viz.plot_field(mesh, np.linalg.norm(phi, axis=1), deformed=phi,
+                                scale=0.08 * np.ptp(mesh.nodes) / max(np.abs(phi).max(), 1e-30), cmap="viridis",
+                                title=f"buckling mode 1: load factor {b.load_factors[0]:.5g}")
+            viz.save(ax, os.path.join(outdir, "buckling_mode_1.png"))
+        return res
     if kind in ("heat", "thermal_stress", "transient_heat"):
         from .fem.thermal import solve_heat, solve_heat_transient
         case = build_thermal_case(project, mesh)

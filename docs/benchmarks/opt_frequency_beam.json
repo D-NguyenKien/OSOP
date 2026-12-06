@@ -19,9 +19,9 @@
   "name": "opt_frequency_beam",
   "group": "OPT",
   "description": "Maximum fundamental eigenfrequency of a clamped-clamped beam 8 x 1 (E = 1e7, rho = 1, V = 0.5; Du & Olhoff 2007 setting): SIMP with the Du-Olhoff mass interpolation, damped OC and Heaviside projection. Eigenvalue sensitivities against finite differences.",
-  "runtime_s": 32.395,
+  "runtime_s": 35.07,
   "provenance": {
-    "osop_version": "0.7.0",
+    "osop_version": "0.8.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -30,11 +30,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T16:53:03",
+    "timestamp": "2026-12-06T19:15:00",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "c2c68ad"
+    "git_commit": "32e8dc8"
   }
 }

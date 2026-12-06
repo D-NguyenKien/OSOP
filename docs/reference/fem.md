@@ -8,4 +8,6 @@
 
 ::: osop.fem.modal
 
+::: osop.fem.buckling
+
 ::: osop.fem.frame

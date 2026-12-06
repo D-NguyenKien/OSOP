@@ -14,6 +14,7 @@ OSOP builds geometry with the Gmsh OpenCASCADE kernel and meshes it with Gmsh. E
 | `plate_with_hole_3d` | `W`, `H`, `R`, `T`=1 (quarter plate, cylindrical hole) | `hole`, `left`, `bottom`, `right`, `top`, `front` (z = 0), `back` (z = T) | `domain` |
 | `cad_file` | `path`, `groups` | from `groups` | `domain` |
 | `l_bracket` | `L` (outer size), `a` (arm width), `pad`=0 (square load pad at the tip of the horizontal arm) | `top`, `right`, `left`, `bottom`, `inner_h`, `inner_v`, `load` (pad > 0) | `domain`; `pad`, `design` (pad > 0) |
+| `l_bracket_3d` | as `l_bracket`, plus `T`=10 (extruded in z) | as `l_bracket`, plus `front` (z = 0), `back` (z = T) | `domain`; `pad`, `design` (pad > 0) |
 | `truss` | `nodes`, `bars`, `node_sets` | from `node_sets` | – |
 | `frame` | `nodes`, `members`, `node_sets`, `section`, `sizes` | from `node_sets` | – |
 

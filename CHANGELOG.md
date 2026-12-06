@@ -2,6 +2,20 @@
 
 All notable changes to OSOP are listed here. Author: D. Nguyen Kien.
 
+## 0.8.0 – 2026-12-06
+
+### Added
+- **Linear buckling analysis** (`osop.fem.buckling`, analysis type `buckling`): geometric stiffness of the prebuckling stresses for all continuum elements, load factors and modes, output `load_factors`, `critical_load_factor`, VTU modes and `buckling_mode_1.png`. New benchmark `fem_buckling_euler` (cantilever column: quad8 −0.17%, hex20 −0.15%).
+- **Buckling in topology optimization** (`osop.opt.buckling`): `buckling` objective (bound formulation) and constraint (λ_i ≥ limit for the `n_modes` lowest load factors) for `method: "ipopt"` / `"slsqp"`, with the Ferrari–Sigmund–Guest interpolation and adjoint sensitivities. New benchmark `opt_ipopt_buckling_column`.
+- **3D stress and frequency topology optimization:** the BESO stress, OC frequency and all IPOPT responses are verified on tetrahedral and hexahedral meshes. New geometry `l_bracket_3d`; new benchmarks `opt_stress_lbracket_3d` and `opt_frequency_3d`.
+- **Adaptive topology optimization with other methods:** `adaptive` now works with the frequency objective (error indicator from the first mode shape) and with `method: "ipopt"` / `"slsqp"` (for example with stress constraints). `AdaptiveTopologyOptions.method` (`simp`, `frequency`, `nlp`). New benchmarks `amr_topology_frequency` and `amr_topology_stress`.
+- **Exact Hessian for IPOPT:** `hessian: "exact"` (compliance and volume responses) passes the exact Hessian of the nested Lagrangian, through the filter and projection. New benchmark `opt_ipopt_exact_hessian`. It is verified against finite differences but is **slower** than the default L-BFGS approximation beyond a few hundred elements (dense Hessian); see the technical report.
+- `run_nlp_topology` and `run_frequency` accept an initial design `x0`.
+- Four new examples: `column_buckling`, `column_buckling_ipopt`, `lbracket3d_stress`, `beam_frequency_adaptive`.
+
+### Changed
+- Project validation: `adaptive` is allowed with the frequency objective and with `ipopt` / `slsqp` (an error with BESO); NLP keys `hessian` and `move` are recognized.
+
 ## 0.7.0 – 2026-12-06
 
 ### Added

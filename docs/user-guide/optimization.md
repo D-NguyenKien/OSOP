@@ -115,6 +115,10 @@ On the L-bracket (6400 elements) the stress design has a 25.9% lower peak von Mi
 
 ![L-bracket: minimum compliance and stress-based designs](../benchmarks/stress_lbracket.png)
 
+**3D.** The same method works on tetrahedral and hexahedral meshes (six stress components, the 3D von Mises stress). The `l_bracket_3d` geometry is the L-bracket extruded to a thickness `T`. With 13 356 tetrahedra (h = 3) the stress design lowers the peak von Mises stress by 24% for 2.2% more compliance (`opt_stress_lbracket_3d`).
+
+![3D L-bracket: minimum compliance and stress-based designs](../benchmarks/stress_lbracket_3d.png)
+
 ## Frequency topology optimization
 
 `"objective": "frequency"` (SIMP only; `material.rho` is required) maximizes the fundamental eigenfrequency \(\omega_1\) of \(K\phi = \omega^2 M\phi\) for a given volume. It uses the boundary conditions only; loads are not needed.
@@ -136,8 +140,17 @@ For the clamped–clamped beam (80 × 10 elements) the fundamental frequency ris
 
 ![Clamped-clamped beam, maximum fundamental frequency](../benchmarks/frequency_beam.png)
 
+**3D.** The method runs unchanged on hexahedral and tetrahedral meshes. For a clamped–clamped beam 8 × 1 × 1 (48 × 6 × 6 hexahedra) carrying a mid-span mass of a quarter of the structural mass, ω1 rises to 2.06× that of the uniform beam (`opt_frequency_3d`).
+
+![3D clamped beam, maximum fundamental frequency](../benchmarks/frequency_3d.png)
+
+**Adaptive refinement.** `adaptive` (see [Adaptive refinement](adaptive.md#adaptive-topology-optimization)) also works with this objective: the error indicator uses the first mode shape instead of the displacement.
+
 !!! warning "Limitations"
-    Frequency optimization with OC is a heuristic: \(\omega_1\) is not monotone over the iterations, and the result depends on the filter radius and the projection schedule. Use `rmin` of 3 elements or more and check `history` (`frequency`, `multiplicity`, `rejected`). On coarse meshes, thin members of quad4 elements are too stiff in bending, which overestimates \(\omega_1\). Adaptive refinement, load cases and 3D runs are not tested for this objective.
+    - Frequency optimization with OC is a heuristic: \(\omega_1\) is not monotone over the iterations, and the result depends on the filter radius and the projection schedule. Use `rmin` of 3 elements or more and check `history` (`frequency`, `multiplicity`, `rejected`).
+    - On coarse meshes, thin members of quad4 elements are too stiff in bending, which overestimates \(\omega_1\).
+    - **Without a non-structural mass**, the optimizer can return a disconnected design. Removing a whole section lowers the mass as much as the stiffness, so with the Du–Olhoff interpolation ω1 can still rise. This happened in 3D and in the adaptive 2D runs. A point mass that the structure must carry (a motor, a payload) prevents it; check the design for connectivity.
+    - The final design depends on rounding in the linear-algebra library (BLAS): the same input can give somewhat different designs on different CPUs.
 
 ## Gradient-based topology optimization (IPOPT)
 
@@ -155,6 +168,7 @@ is solved by [IPOPT](https://github.com/coin-or/Ipopt), an open-source interior-
 | `compliance` | weighted compliance of the load cases | \(c \le L\) |
 | `stress` | p-norm of the von Mises stress | \(\max \sigma_{vM} \le L\), for each load case |
 | `frequency` | maximum \(\omega_1\) (bound formulation) | \(f_1 \ge L\) (Hz with consistent units) |
+| `buckling` | maximum lowest buckling load factor (bound formulation) | \(\lambda_i \ge L\) for the `n_modes` lowest load factors |
 
 ```json
 "optimization": {"type": "topology", "method": "ipopt", "objective": "compliance",
@@ -173,6 +187,41 @@ is solved by [IPOPT](https://github.com/coin-or/Ipopt), an open-source interior-
 - **Outer loops:** the run is split into `outer` loops of at most `inner_iter` IPOPT iterations, warm-started from the previous one (multipliers kept). Between loops, the projection sharpness doubles up to `beta_max` and the stress normalisation is updated.
 - **Move limits:** with the `volume` and `frequency` objectives, a move limit `move` on the densities per outer loop (0.2 and 0.1 by default) keeps the interior-point steps from cutting load paths or jumping across eigenvalue crossings.
 - **Scaling:** every function is scaled automatically so that its largest density derivative at the initial design is 1. Without this, IPOPT stalled on the frequency problem, where the derivatives are of order 1/(number of elements).
+- **Hessian:** `"hessian": "lbfgs"` (default) uses IPOPT's limited-memory quasi-Newton approximation; `"exact"` passes the exact Hessian of the Lagrangian (see below).
+- **3D and adaptive refinement:** all responses work on 3D meshes, and `adaptive` refines the mesh between IPOPT runs (see [Adaptive refinement](adaptive.md#adaptive-topology-optimization)).
+
+### Buckling constraints
+
+Slender members designed for minimum compliance can buckle long before they yield. The `buckling` response uses linear buckling of the first load case (see [Analysis](analysis.md#linear-buckling)): the load factors \(\lambda_i\) solve \((K + \lambda K_\sigma)\phi = 0\), where \(K_\sigma\) is the geometric stiffness of the prebuckling stresses.
+
+- **Interpolation** (Ferrari, Sigmund & Guest 2021): the stiffness uses SIMP, \(E_{\min} + (1-E_{\min})x^p\); the prestress uses \(x^p\) without \(E_{\min}\), so void elements carry no stress and cannot produce spurious buckling modes.
+- **Sensitivities:** adjoint, with one extra solve per load factor, because the prestress depends on the design through the displacements. Verified against finite differences (< 1e-5 in the tests).
+- **Constraint:** \(\lambda_i \ge L\) for the `n_modes` (default 4) lowest load factors, so that a mode that becomes critical during the run is already constrained.
+- **Objective:** the bound formulation as for the frequency: maximize \(\beta\) with \(\beta \le \lambda_i/\lambda_0\).
+- The load factor scales the applied loads: \(L\) = 2 means the design must carry twice the given load without buckling.
+
+```json
+"optimization": {"type": "topology", "method": "ipopt", "objective": "compliance",
+                 "constraints": [{"type": "volume", "limit": 0.25}, {"type": "buckling", "limit": 0.25}],
+                 "rmin": 0.25, "projection": true, "beta_max": 8, "outer": 6}
+```
+
+For a column 1 × 3 compressed at the top, V ≤ 0.25 (`opt_ipopt_buckling_column`), the minimum-compliance design is a slender column with λ1 = 0.308. With \(\lambda_i \ge 2\lambda_1\) the optimizer builds a braced frame with λ1 = 0.618, for 40% more compliance.
+
+![Column: minimum compliance and with a buckling constraint](../benchmarks/buckling_column.png)
+
+### Exact Hessian
+
+`"hessian": "exact"` gives IPOPT the exact Hessian of the Lagrangian of the nested problem (compliance and volume responses only). For compliance,
+
+$$
+\nabla^2 c = 2\,G^\mathsf{T}K^{-1}G - \operatorname{diag}(E''_e\, c_e), \qquad G_{:,e} = E'_e K_e u,
+$$
+
+chained through the projection and the density filter. The test compares it with finite differences of the gradient (error about 1e-7).
+
+!!! warning "Exact Hessian: slower, not faster"
+    The exact Hessian is a **dense** \(n_e \times n_e\) matrix: it needs one solve per element and makes IPOPT's linear system dense. On the MBB beam it took more iterations and much longer than L-BFGS: 30 × 10 elements, 7.8 s (211 iterations) against 0.3 s (54 iterations), though with a 3% lower compliance; 60 × 20 elements, 437 s against 4.1 s. The problem is nonconvex, and IPOPT spends many iterations regularizing the indefinite Hessian. Use it only for small problems or to study convergence; keep `lbfgs` otherwise. A simultaneous analysis and design (SAND) formulation, which has a sparse Hessian, was also tried; it did not converge on the MBB beam and is not included.
 
 Results on the [Benchmark Hub](../benchmarks.md):
 
@@ -189,7 +238,8 @@ Results on the [Benchmark Hub](../benchmarks.md):
     - IPOPT with a quasi-Newton Hessian needs several hundred iterations; each iteration costs one FE solve, plus one adjoint per stress constraint, or one eigen-solution. The full stress benchmark (4328 elements, three runs) takes about 5 minutes.
     - The runs usually stop at the iteration limit, not on IPOPT's convergence test, and `converged` is then false. The designs are feasible but not certified optimal.
     - Designs can stay partly grey (grayness 0.08–0.36 in the benchmarks), most of all with the frequency objective.
-    - Stress constraints are 2D-tested only, and are not combined with adaptive refinement.
+    - Buckling responses use the first load case only, need homogeneous supports, and cost one eigen-solution plus one adjoint per load factor; the full column benchmark (2824 elements, two runs) takes about 6 minutes.
+    - With `adaptive`, the intermediate cycles use few outer loops, and the design on the final mesh restarts from the interpolated densities.
 
 ## Shape optimization (RBF morphing)
 
@@ -254,6 +304,8 @@ from osop.opt.stress import StressOptions, run_stress_beso
 from osop.opt.frequency import FrequencyOptions, run_frequency
 from osop.opt.frame_sizing import FrameSizingProblem, solve_frame_sizing
 from osop.opt.gradient import NLPOptions, run_nlp_topology, nlp_gradient_check, ipopt_available
+from osop.opt.buckling import BucklingModel, buckling_and_gradient
+from osop.fem.buckling import linear_buckling
 ```
 
 Several load cases: pass a list of `LoadCase` (and optional `weights`) to `TopologyProblem`.

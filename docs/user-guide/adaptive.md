@@ -57,7 +57,8 @@ Enable it in a project file with `optimization.adaptive`:
 | Key | Default | Description |
 |---|---|---|
 | `cycles` | 3 | remeshing cycles |
-| `iters_per_cycle` | 25 | SIMP iterations between remeshes |
+| `method` | from the project | `simp` (OC), `frequency` (OC, frequency objective) or `nlp` (IPOPT/SLSQP); set automatically from `optimization` |
+| `iters_per_cycle` | 25 | iterations between remeshes (for `nlp`: outer loops if ≤ 10, otherwise 3) |
 | `final_iters` | 150 | iterations on the final mesh |
 | `h_min`, `h_max` | 0.5, 4.0 | size limits |
 | `theta_error` | 0.5 | Dörfler fraction: the elements carrying this share of the total error are refined |
@@ -74,3 +75,18 @@ After each remesh:
 Adaptive topology optimization also runs on 3D geometries (tet4); the same options apply.
 
 Benchmark `amr_topology_bracket`: compliance within 0.06% of a uniform design at the finest size, with 60% of its DOF and 2.8× faster.
+
+**Other objectives.** Adaptive refinement also works with the frequency objective and with the gradient-based optimizer (`"method": "ipopt"`), for example with stress constraints. The error indicator is computed from the displacements, or from the first mode shape for the frequency objective, plus the density gradient. In the benchmarks:
+
+| Benchmark | Adaptive | Uniform mesh at `h_min` |
+|---|---|---|
+| `amr_topology_frequency` (beam with mid-span mass, max ω1) | ω1 = 2.486, 3068 DOF, 16 s | ω1 = 2.456, 7776 DOF, 53 s |
+| `amr_topology_stress` (L-bracket, IPOPT, V ≤ 0.5, vM ≤ 60) | c = 26.35, max vM 62.4, 5160 DOF, 96 s | c = 27.15, max vM 58.9, 7102 DOF, 157 s |
+
+```json
+"optimization": {"type": "topology", "objective": "frequency", "volfrac": 0.5, "rmin": 0.3, "projection": true,
+                 "point_masses": [{"at": [4.0, 0.5], "mass": 1.0}],
+                 "adaptive": {"cycles": 3, "iters_per_cycle": 30, "final_iters": 150, "h_min": 0.05, "h_max": 0.2}}
+```
+
+BESO does not support adaptive refinement.

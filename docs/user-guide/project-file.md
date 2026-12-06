@@ -24,7 +24,7 @@ A project file is a JSON document that fully describes one run. You can run it w
 | `boundary_conditions` | yes* | prescribed displacements (*not needed for heat conduction) |
 | `loads` | yes* | forces, tractions or pressures (*not needed for modal analysis, heat conduction and frequency optimization) |
 | `load_cases` | no | several load cases instead of `loads` (topology optimization only) |
-| `analysis` | no | `{"type": "static"}` (default), `"modal"`, or one of the analyses of [Heat, dynamics and nonlinear analysis](physics.md) |
+| `analysis` | no | `{"type": "static"}` (default), `"modal"`, `"buckling"`, or one of the analyses of [Heat, dynamics and nonlinear analysis](physics.md) |
 | `thermal` | no* | temperatures and heat loads (*required by the heat and thermal-stress analyses) |
 | `solver` | no | `{"method": "direct" \| "amg" \| "petsc" \| "cg" \| "auto"}` for static analyses |
 | `optimization` | no | without it, OSOP runs the analysis only |
@@ -89,8 +89,8 @@ For a `frame`, `force` loads are `[Fx, Fy]` or `[Fx, Fy, Mz]` per node of the se
 
 | Key | Default | Description |
 |---|---|---|
-| `type` | `"static"` | `"static"`, `"modal"` (natural frequencies; needs `material.rho`), `"heat"`, `"transient_heat"`, `"thermal_stress"`, `"dynamic"`, `"harmonic"` or `"nonlinear"`. Analyses other than static are not combined with `optimization`. |
-| `n_modes` | 6 | modal: number of modes |
+| `type` | `"static"` | `"static"`, `"modal"` (natural frequencies; needs `material.rho`), `"buckling"` (linear buckling load factors of the first load case), `"heat"`, `"transient_heat"`, `"thermal_stress"`, `"dynamic"`, `"harmonic"` or `"nonlinear"`. Analyses other than static are not combined with `optimization`. |
+| `n_modes` | 6 (buckling: 4) | modal and buckling: number of modes |
 | `dt`, `n_steps`, `save_every` | – | transient_heat, dynamic: time step, number of steps, output interval |
 | `theta`, `T0` | 1, 0 | transient_heat: θ-method parameter, initial temperature |
 | `T_ref` | 0 | thermal_stress: stress-free temperature |
@@ -124,7 +124,7 @@ The `thermal` section and each analysis are described in [Heat, dynamics and non
 | `eta` | 0.5 | projection threshold |
 | `ctol` | 5e-4 | with projection at `beta_max`: converged when the compliance over the last 10 iterations varies by less than this |
 | `passive_solid` / `passive_void` | [] | element set names that stay solid or void |
-| `adaptive` | – | turns on adaptive remeshing (SIMP only); see [Adaptive mesh refinement](adaptive.md) |
+| `adaptive` | – | turns on adaptive remeshing (SIMP, frequency objective, and `ipopt` / `slsqp`; not BESO); see [Adaptive mesh refinement](adaptive.md) |
 
 With `"method": "beso"` the keys are:
 
@@ -169,21 +169,23 @@ With `"method": "ipopt"` or `"slsqp"`:
 
 | Key | Default | Description |
 |---|---|---|
-| `objective` | `"compliance"` | `"compliance"`, `"volume"`, `"stress"` or `"frequency"` |
-| `constraints` | – | list of `{"type": "volume" \| "compliance" \| "stress" \| "frequency", "limit": L}`; add `"equality": true` for an equality (default for the volume constraint of the frequency objective) |
+| `objective` | `"compliance"` | `"compliance"`, `"volume"`, `"stress"`, `"frequency"` or `"buckling"` |
+| `constraints` | – | list of `{"type": "volume" \| "compliance" \| "stress" \| "frequency" \| "buckling", "limit": L}`; add `"equality": true` for an equality (default for the volume constraint of the frequency objective) |
 | `volfrac` | – | shortcut for `{"type": "volume", "limit": volfrac}` |
 | `penal`, `rmin` | 3, 1.5 | SIMP penalty and density filter radius |
 | `projection`, `beta`, `beta_max`, `eta` | false, 1, 8, 0.5 | Heaviside projection; `beta` doubles every outer loop up to `beta_max` |
 | `pnorm`, `q` | 8, 0.5 | stress aggregation and relaxation exponents |
-| `n_modes` | 4 | eigenvalues used by frequency responses |
+| `n_modes` | 4 | eigenvalues (load factors) used by frequency and buckling responses |
 | `outer`, `inner_iter` | 5, 100 (volume objective: 8, 60; frequency: 20, 30) | outer loops and optimizer iterations per loop |
 | `move` | none (volume objective: 0.2; frequency: 0.1) | move limit on the densities per outer loop |
 | `tol`, `outer_tol` | 1e-5, 1e-3 | optimizer tolerance; mean density change between outer loops for convergence |
 | `scale` | 1 | extra factor on the automatically scaled functions |
 | `x0` | volume limit, else 0.5 | initial uniform density |
+| `hessian` | `"lbfgs"` | `"lbfgs"` (limited-memory quasi-Newton) or `"exact"` (IPOPT only; compliance and volume responses only; dense, slow on large meshes) |
+| `adaptive` | – | adaptive remeshing between optimizer runs, as for SIMP |
 | `passive_solid` / `passive_void`, `point_masses` | | as above |
 
-Results: `objective_value`, `constraints` (value, limit, satisfied), `feasible`, `volume_fraction`, `compliance`, `max_von_mises`, `frequencies`, `solver_messages`, `history`.
+Results: `objective_value`, `constraints` (value, limit, satisfied), `feasible`, `volume_fraction`, `compliance`, `max_von_mises`, `frequencies`, `load_factors`, `solver_messages`, `history`.
 
 ### `shape_rbf`
 
@@ -225,4 +227,5 @@ Results: `objective_value`, `constraints` (value, limit, satisfied), `feasible`,
 | `results.json` | summary, results, iteration history, log, and the provenance record |
 | `results.vtu` | mesh with displacement, stress or density (open in ParaView) |
 | `mode_k.vtu` | modal analysis: mode shapes |
+| `buckling_mode_1.png` | buckling analysis (2D): first buckling mode |
 | `von_mises.png`, `design.png`, `final_mesh.png`, `shape.png`, `mode_1.png`, `frame.png` | plots (2D only; which ones depends on the run type) |

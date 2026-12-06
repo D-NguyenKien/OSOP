@@ -123,7 +123,7 @@ def test_project_validation():
                                                        "constraints": [{"type": "stress", "limit": 5}]}})["valid"]
     bad = [{"type": "topology", "method": "slsqp", "objective": "volume", "constraints": []},
            {"type": "topology", "method": "slsqp", "objective": "mass", "volfrac": 0.4},
-           {"type": "topology", "method": "slsqp", "volfrac": 0.4, "adaptive": {}},
+           {"type": "topology", "method": "slsqp", "volfrac": 0.4, "hessian": "newton"},
            {"type": "topology", "method": "slsqp", "volfrac": 0.4,
             "constraints": [{"type": "stress", "limit": 0}]}]
     for opt in bad:

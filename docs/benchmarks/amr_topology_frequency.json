@@ -1,0 +1,83 @@
+{
+  "metrics": {
+    "omega1_adaptive": 2.4859681654168373,
+    "omega1_uniform": 2.4561530478490856,
+    "dofs_adaptive": 3068,
+    "dofs_uniform": 7776,
+    "runtime_adaptive_s": 16.38371771200036,
+    "runtime_uniform_s": 53.4917828079997,
+    "grayness_adaptive": 0.07188534844524529,
+    "grayness_uniform": 0.1392603847781251,
+    "cycles": [
+      {
+        "cycle": 0,
+        "n_elements": 128,
+        "n_dofs": 176,
+        "iterations": 60,
+        "frequency": 0.42110729829405447,
+        "volume_fraction": 0.5000000000033624,
+        "est_rel_error": 0.3782148374868563,
+        "grayness": 0.4570327666812641,
+        "time_s": 0.27641138800026965,
+        "refined": 101,
+        "marked_error": 9,
+        "marked_design": 101,
+        "coarsened": 4,
+        "remesh_transfer_s": 0.031628947999706725
+      },
+      {
+        "cycle": 1,
+        "n_elements": 669,
+        "n_dofs": 776,
+        "iterations": 60,
+        "frequency": 0.3520934056419894,
+        "volume_fraction": 0.5000000002333125,
+        "est_rel_error": 0.2931993539078181,
+        "grayness": 0.4043283203901897,
+        "time_s": 0.8015341280006396,
+        "refined": 383,
+        "marked_error": 15,
+        "marked_design": 375,
+        "coarsened": 104,
+        "remesh_transfer_s": 0.09739799599992693
+      },
+      {
+        "cycle": 2,
+        "n_elements": 2898,
+        "n_dofs": 3068,
+        "iterations": 260,
+        "frequency": 0.39565412189518023,
+        "volume_fraction": 0.4999999998729709,
+        "est_rel_error": 0.1422433335345707,
+        "grayness": 0.09239142633887153,
+        "time_s": 15.149371264000365
+      }
+    ]
+  },
+  "figures": [
+    "docs/benchmarks/amr_frequency.png"
+  ],
+  "passed": true,
+  "criterion": "adaptive omega1 at least 98% of the uniform fine-mesh design with < 80% of its DOF (quick: fewer DOF)",
+  "name": "amr_topology_frequency",
+  "group": "AMR",
+  "description": "Adaptive remeshing for frequency topology optimization: clamped-clamped beam 8 x 1 (triangles) with a mid-span mass, SIMP-OC with 2 remeshing cycles (ZZ error of the first mode + density gradient) against SIMP-OC on a uniform mesh of the finest size.",
+  "runtime_s": 70.315,
+  "provenance": {
+    "osop_version": "0.8.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T19:36:00",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "32e8dc8"
+  }
+}

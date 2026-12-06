@@ -1,0 +1,54 @@
+{
+  "metrics": {
+    "quad4": {
+      "n_elements": 1280,
+      "P1": 0.25858302082235973,
+      "P1_over_Euler": 1.006077609198058,
+      "P2_over_P1": 8.878134312571888
+    },
+    "quad8": {
+      "n_elements": 320,
+      "P1": 0.2565720297627225,
+      "P1_over_Euler": 0.9982533790109244,
+      "P2_over_P1": 8.87636963220518
+    },
+    "hex8": {
+      "n_elements": 160,
+      "P1": 0.1443702834430889,
+      "P1_over_Euler": 1.1234125824947379,
+      "P2_over_P1": 1.0000000000095584,
+      "P3_over_P1": 8.899904012749321
+    },
+    "hex20": {
+      "n_elements": 20,
+      "P1": 0.1283186678308614,
+      "P1_over_Euler": 0.9985074668567692,
+      "P2_over_P1": 1.000000000294932,
+      "P3_over_P1": 8.894199706020762
+    },
+    "gradient_fd_error": 6.56404452712833e-06
+  },
+  "passed": true,
+  "criterion": "P1 within 1% of Euler (quad8, hex20) and 3% (quad4); P2/P1 within 3% of 9 (quad8); equal bending modes of the square section (hex20); load factor gradients within 1e-4 of finite differences. hex8 is reported only (shear locking with 2 x 2 elements over the section).",
+  "name": "fem_buckling_euler",
+  "group": "FEM",
+  "description": "Linear buckling of a cantilever column (L = 10, square or rectangular section b = 0.5, E = 1000, nu = 0) against Euler's load P_cr = pi^2 EI / (4 L^2) and the second mode 9 P_cr; 2D (quad4, quad8) and 3D (hex8, hex20). Buckling load factor sensitivities against finite differences.",
+  "runtime_s": 0.91,
+  "provenance": {
+    "osop_version": "0.8.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T19:25:34",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "32e8dc8"
+  }
+}

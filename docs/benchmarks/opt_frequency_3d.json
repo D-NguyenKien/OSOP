@@ -1,0 +1,41 @@
+{
+  "metrics": {
+    "n_elements": 1728,
+    "omega1": 2.3941271315651664,
+    "omega1_uniform": 1.1633969750670494,
+    "gain": 2.0578763593804146,
+    "omega2_over_omega1": 1.0000000000064657,
+    "grayness": 0.2549641711525047,
+    "iterations": 300,
+    "converged": false,
+    "min_section_density": 0.7711805443614916,
+    "volume_fraction": 0.5000000008062264,
+    "gradient_fd_error": 6.778660144313164e-08
+  },
+  "figures": [
+    "docs/benchmarks/frequency_3d.png"
+  ],
+  "passed": true,
+  "criterion": "omega1 > 1.5 x the uniform design of the same mass; every cross-section keeps solid material (connected design); volume 0.5; NLP gradient within 1e-4 of FD",
+  "name": "opt_frequency_3d",
+  "group": "OPT",
+  "description": "Maximum fundamental eigenfrequency in 3D: clamped-clamped beam 8 x 1 x 1 (hexahedra) carrying a non-structural mass of 1 at mid-span (a quarter of the structural mass), V = 0.5, SIMP-OC with the Du-Olhoff interpolation and projection, against the uniform beam of the same mass; 3D eigenvalue and NLP bound-formulation gradients against finite differences.",
+  "runtime_s": 108.125,
+  "provenance": {
+    "osop_version": "0.8.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T19:34:50",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "32e8dc8"
+  }
+}

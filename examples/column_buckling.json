@@ -1,0 +1,10 @@
+{
+  "name": "column_buckling",
+  "description": "Linear buckling analysis of a slender cantilever column (Euler case 1, P_cr = pi^2 E I / (4 L^2)); load factors and buckling modes",
+  "geometry": {"type": "rectangle", "L": 0.5, "H": 10.0},
+  "mesh": {"h": 0.125, "quad": true, "order": 2},
+  "material": {"E": 1000.0, "nu": 0.0},
+  "boundary_conditions": [{"set": "bottom"}],
+  "loads": [{"type": "traction", "set": "top", "vector": [0.0, -2.0]}],
+  "analysis": {"type": "buckling", "n_modes": 4}
+}

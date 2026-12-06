@@ -3,203 +3,252 @@
     "name": "fem_patch_test",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 66.927,
+    "runtime_s": 68.392,
     "criterion": "max relative error < 1e-8"
   },
   {
     "name": "fem_cantilever_timoshenko",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 0.302,
+    "runtime_s": 0.273,
     "criterion": "quad4 finest tip error < 1% (2% quick); asymptotic energy rate > 0.85 for tri3/quad4 (theory: 1) and > 1.7 for tri6/quad8/quad9 (theory: 2); quadratic elements: tip error < 0.1%"
   },
   {
     "name": "fem_kirsch_plate",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 1.209,
+    "runtime_s": 1.249,
     "criterion": "Kt error decreases monotonically (finest < 5% in full run); asymptotic energy rate > 0.8"
   },
   {
     "name": "fem_crosscheck_calculix",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 66.086,
+    "runtime_s": 66.259,
     "criterion": "3D: < 1e-5 relative; 2D: < 2%"
   },
   {
     "name": "fem_3d_cantilever",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 3.734,
+    "runtime_s": 4.976,
     "criterion": "tet4: error decreases monotonically, finest error < 10% (20% quick) - linear tets are stiff in bending; tet10 on the coarsest mesh: error < 2% and below the finest tet4 error; structured hex8 converges monotonically; hex20 with two elements through the thickness is within 1.5% (3D clamping effects ~1% remain) and with one element already better than the finest hex8"
   },
   {
     "name": "fem_large_model_solvers",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 374.967,
+    "runtime_s": 396.924,
     "criterion": "iterative solutions within 1e-6 of the direct solution; full run: > 1e5 DOF and AMG-preconditioned CG faster than the direct solver"
   },
   {
     "name": "fem_modal_cantilever",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 0.843,
+    "runtime_s": 1.021,
     "criterion": "f1 within 1% (quick 3%) and f2 within 4% (quick 6%) of Euler-Bernoulli theory (the 2D model includes shear and rotary inertia, which lower f2 slightly)"
   },
   {
     "name": "fem_frame_beams",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 0.004,
+    "runtime_s": 0.003,
     "criterion": "all relative errors < 1e-9 (the element is exact for end loads)"
   },
   {
     "name": "opt_frame_sizing",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 0.394,
+    "runtime_s": 0.345,
     "criterion": "cantilever weight within 1e-6 and sizes within 1e-4 of the closed form; FD sensitivity error < 1e-5; portal frame feasible (stress and drift ratios <= 1)"
   },
   {
     "name": "opt_stress_lbracket",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 34.735,
+    "runtime_s": 31.744,
     "criterion": "both converged, volume 0.4; peak von Mises at least 15% (quick 10%) below the minimum-compliance design with less than 10% more compliance; adjoint FD error < 1e-4"
   },
   {
     "name": "opt_frequency_beam",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 32.395,
+    "runtime_s": 35.07,
     "criterion": "omega1 more than doubled (quick mesh: x1.5) with respect to the uniform design, volume 0.5, eigenvalue sensitivity FD error < 1e-4"
   },
   {
     "name": "opt_multiload_symmetry",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 33.22,
+    "runtime_s": 33.927,
     "criterion": "two-case design symmetric (max density difference < 1e-6), volume exact, FD error < 1e-5"
   },
   {
     "name": "opt_mbb_simp",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 1.837,
+    "runtime_s": 1.893,
     "criterion": "|V-0.5|<1e-4, converged, FD sensitivity error < 1e-4, compliance halved"
   },
   {
     "name": "opt_mbb_beso_heaviside",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 5.331,
+    "runtime_s": 5.42,
     "criterion": "all converged with |V-0.5|<1e-3; Heaviside design grayness < 0.01; BESO compliance within 3% of the Heaviside design; projected FD sensitivity error < 1e-4 (beta = 1, 8, 32)"
   },
   {
     "name": "opt_sizing_10bar",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 0.167,
+    "runtime_s": 0.164,
     "criterion": "both weights within 0.1% of literature; constraints satisfied"
   },
   {
     "name": "opt_rbf_hole_shape",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 2.519,
+    "runtime_s": 2.25,
     "criterion": "axis ratio within 15% of 2; peak stress reduced > 25%; hole area preserved; adjoint gradient within 1e-4 of finite differences"
   },
   {
     "name": "amr_kirsch",
     "group": "AMR",
     "status": "PASS",
-    "runtime_s": 9.077,
+    "runtime_s": 8.204,
     "criterion": "uniform refinement needs > 2x more DOF for the same exact error; estimator effectivity in [0.8, 1.25]"
   },
   {
     "name": "amr_kirsch_3d",
     "group": "AMR",
     "status": "PASS",
-    "runtime_s": 11.462,
+    "runtime_s": 10.611,
     "criterion": "uniform refinement needs > 2x more DOF for the same exact error; estimator effectivity in [0.7, 1.3]"
   },
   {
     "name": "amr_kirsch_quadratic",
     "group": "AMR",
     "status": "PASS",
-    "runtime_s": 31.305,
+    "runtime_s": 29.656,
     "criterion": "for tri6 and tet10, uniform quadratic refinement needs > 2x more DOF for the same exact error; SPR effectivity in [0.8, 1.25] (2D) and [0.7, 1.3] (3D) after the first cycle"
   },
   {
     "name": "amr_topology_bracket",
     "group": "AMR",
     "status": "PASS",
-    "runtime_s": 160.707,
+    "runtime_s": 163.878,
     "criterion": "compliance within 3% of uniform-mesh design, < 80% of its DOF, volume kept"
   },
   {
     "name": "opt_ipopt_mbb",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 6.877,
+    "runtime_s": 6.046,
     "criterion": "IPOPT compliance within 2% (quick mesh 8%) of SIMP-OC; volume exact; NLP gradient FD error < 1e-4"
   },
   {
     "name": "opt_ipopt_stress_lbracket",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 242.266,
+    "runtime_s": 233.709,
     "criterion": "the unconstrained design violates the limit by > 10%; designs (b) and (c) satisfy max von Mises <= limit (5% tolerance of the p-norm estimate); (b) costs < 15% compliance; NLP gradient FD error < 1e-4"
   },
   {
     "name": "opt_ipopt_frequency_beam",
     "group": "OPT",
     "status": "PASS",
-    "runtime_s": 147.908,
+    "runtime_s": 137.971,
     "criterion": "IPOPT omega1 at least 95% of SIMP-OC on the same mesh; volume 0.5; NLP gradient FD error < 1e-4"
+  },
+  {
+    "name": "fem_buckling_euler",
+    "group": "FEM",
+    "status": "PASS",
+    "runtime_s": 0.91,
+    "criterion": "P1 within 1% of Euler (quad8, hex20) and 3% (quad4); P2/P1 within 3% of 9 (quad8); equal bending modes of the square section (hex20); load factor gradients within 1e-4 of finite differences. hex8 is reported only (shear locking with 2 x 2 elements over the section)."
+  },
+  {
+    "name": "opt_ipopt_buckling_column",
+    "group": "OPT",
+    "status": "PASS",
+    "runtime_s": 368.351,
+    "criterion": "design (b) feasible: volume <= 0.25 and lowest load factor >= 2 lambda_1(a); NLP gradient (with buckling constraints) within 1e-4 of finite differences"
+  },
+  {
+    "name": "opt_stress_lbracket_3d",
+    "group": "OPT",
+    "status": "PASS",
+    "runtime_s": 78.98,
+    "criterion": "peak von Mises reduced by > 15% (quick mesh 5%) for < 10% more compliance; volume 0.4; 3D NLP gradients (stress objective, stress constraint with projection) within 1e-4 of finite differences"
+  },
+  {
+    "name": "opt_frequency_3d",
+    "group": "OPT",
+    "status": "PASS",
+    "runtime_s": 108.125,
+    "criterion": "omega1 > 1.5 x the uniform design of the same mass; every cross-section keeps solid material (connected design); volume 0.5; NLP gradient within 1e-4 of FD"
+  },
+  {
+    "name": "amr_topology_frequency",
+    "group": "AMR",
+    "status": "PASS",
+    "runtime_s": 70.315,
+    "criterion": "adaptive omega1 at least 98% of the uniform fine-mesh design with < 80% of its DOF (quick: fewer DOF)"
+  },
+  {
+    "name": "amr_topology_stress",
+    "group": "AMR",
+    "status": "PASS",
+    "runtime_s": 254.046,
+    "criterion": "both designs feasible (max von Mises <= 60 with the 5% p-norm tolerance, V <= 0.5); adaptive compliance within 5% of the uniform design with < 85% of its DOF (quick: fewer DOF)"
+  },
+  {
+    "name": "opt_ipopt_exact_hessian",
+    "group": "OPT",
+    "status": "PASS",
+    "runtime_s": 8.163,
+    "criterion": "Hessian within 1e-5 of finite differences of the gradient; both IPOPT runs within 5% in compliance (no speed criterion: see the run times)"
   },
   {
     "name": "fem_heat_conduction",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 0.196,
+    "runtime_s": 0.186,
     "criterion": "ring: errors decrease, finest max nodal error < 2e-4 of T1, heat rate within 1e-5; flux/convection and heat source problems exact (< 1e-9)"
   },
   {
     "name": "fem_transient_heat",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 0.037,
+    "runtime_s": 0.038,
     "criterion": "time convergence rate > 1.8 for Crank-Nicolson and ~1 for backward Euler; sudden surface temperature: max error < 1% with backward Euler"
   },
   {
     "name": "fem_thermal_stress",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 0.05,
+    "runtime_s": 0.046,
     "criterion": "all cases exact to round-off (relative error < 1e-8)"
   },
   {
     "name": "fem_dynamics",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 0.408,
+    "runtime_s": 0.532,
     "criterion": "Newmark rate > 1.8 (theory 2); step-load amplification in [1.85, 2.05] (theory 2 for the undamped fundamental mode); harmonic response equals modal superposition (< 1e-8); resonance peak within 3% of f1"
   },
   {
     "name": "fem_hyperelastic",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 2.908,
+    "runtime_s": 2.944,
     "criterion": "uniaxial nominal stress exact (< 1e-8) with quadratic Newton convergence (<= 6 iterations); elastica tip displacements within 0.002 L of Mattiasson's values"
   },
   {
     "name": "fem_plasticity",
     "group": "FEM",
     "status": "PASS",
-    "runtime_s": 7.176,
+    "runtime_s": 7.096,
     "criterion": "uniaxial stress path exact (< 1e-8 sigma_y); cylinder: plastic radius within 1% (3% quick), outer displacement within 5% of Hill's incompressible solution (nu = 0.49), equilibrium found up to > 99% of the limit pressure and not beyond it"
   }
 ]

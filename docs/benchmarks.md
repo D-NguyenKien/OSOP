@@ -4,14 +4,14 @@ The Benchmark Hub is a set of reproducible verification problems with **exact or
 
 ```bash
 osop bench list
-osop bench run              # full versions (about 20 minutes)
+osop bench run              # full versions (about 40 minutes)
 osop bench run --quick      # coarse versions (about a minute; run by CI)
 osop bench run fem_kirsch_plate -o bench_results
 ```
 
 Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a provenance record. `summary.json` collects them all. The reference results of the current version are in `docs/benchmarks/`.
 
-## Results (full run, OSOP 0.7.0)
+## Results (full run, OSOP 0.8.0)
 
 | Group | Benchmark | Reference | Pass criterion | Status |
 |---|---|---|---|---|
@@ -22,6 +22,7 @@ Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a
 | FEM | `fem_3d_cantilever` | Timoshenko beam, tet4, tet10, hex8 and hex20 | tet4/hex8 errors decrease, tet4 finest < 10%; tet10 coarsest < 2%; hex20 < 1.5% | PASS |
 | FEM | `fem_modal_cantilever` | Euler–Bernoulli cantilever frequencies (quad4, tri3, tri6) | f1 within 1%, f2 within 4% | PASS |
 | FEM | `fem_frame_beams` | closed-form beam and frame results | relative error < 1e-9 | PASS |
+| FEM | `fem_buckling_euler` | Euler load of a cantilever column (quad4, quad8, hex8, hex20) | λ1 within 1% (quad8, hex20) and 3% (quad4); λ2/λ1 within 3% of 9; FD error < 1e-4; hex8 reported only | PASS |
 | FEM | `fem_large_model_solvers` | direct solve of a 107 163-DOF hex8 cantilever | iterative solutions within 1e-6 of direct; > 1e5 DOF and AMG-CG faster than direct | PASS |
 | PHYS | `fem_heat_conduction` | radial conduction in a cylinder (tri6, quad8); flux/convection bar; heat source slab | ring: errors decrease, finest < 2e-4 of T1, heat rate within 1e-5; others exact (< 1e-9) | PASS |
 | PHYS | `fem_transient_heat` | mode decay; sudden surface temperature (Fourier series) | CN rate > 1.8, BE rate ≈ 1; step error < 1% | PASS |
@@ -40,10 +41,16 @@ Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a
 | OPT | `opt_ipopt_mbb` | SIMP-OC on the same MBB beam | IPOPT compliance within 2%; FD error < 1e-4 | PASS |
 | OPT | `opt_ipopt_stress_lbracket` | L-bracket without stress constraint | max von Mises ≤ limit (5% p-norm tolerance) for min. compliance and min. volume; < 15% compliance cost | PASS |
 | OPT | `opt_ipopt_frequency_beam` | SIMP-OC on the same clamped beam | ω1 ≥ 95% of OC; volume 0.5; FD error < 1e-4 | PASS |
+| OPT | `opt_ipopt_buckling_column` | minimum-compliance column (IPOPT) | lowest buckling load factor ≥ 2λ1 of the unconstrained design, V ≤ 0.25; FD error < 1e-4 | PASS |
+| OPT | `opt_stress_lbracket_3d` | minimum-compliance BESO design of the 3D L-bracket | peak von Mises −15% or more with < 10% more compliance; 3D FD error < 1e-4 | PASS |
+| OPT | `opt_frequency_3d` | uniform 3D clamped beam of the same mass | ω1 gain > 1.5; every cross-section keeps solid material; volume 0.5; FD error < 1e-4 | PASS |
+| OPT | `opt_ipopt_exact_hessian` | finite differences of the gradient; L-BFGS run | Hessian error < 1e-5; exact-Hessian compliance within 5% of L-BFGS (no speed criterion) | PASS |
 | AMR | `amr_kirsch` | exact Kirsch field | uniform needs > 2× DOF; effectivity in [0.8, 1.25] | PASS |
 | AMR | `amr_kirsch_3d` | exact plane-strain Kirsch field in a thick plate (tet4) | uniform needs > 2× DOF; effectivity in [0.7, 1.3] | PASS |
 | AMR | `amr_kirsch_quadratic` | exact Kirsch field, tri6 (2D) and tet10 (3D), SPR estimator | uniform needs > 2× DOF; effectivity in [0.8, 1.25] (2D), [0.7, 1.3] (3D) | PASS |
 | AMR | `amr_topology_bracket` | uniform fine-mesh SIMP | compliance within 3%, < 80% of the DOF, volume kept | PASS |
+| AMR | `amr_topology_frequency` | uniform fine-mesh frequency OC | ω1 ≥ 98% of the uniform design with < 80% of its DOF | PASS |
+| AMR | `amr_topology_stress` | uniform fine-mesh IPOPT with stress constraint | both feasible (vM ≤ 60 with 5% tolerance); compliance within 5% with < 85% of the DOF | PASS |
 
 ![MBB](benchmarks/mbb_simp.png)
 ![BESO and Heaviside projection](benchmarks/mbb_beso_heaviside.png)
@@ -62,6 +69,11 @@ Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a
 ![IPOPT, MBB](benchmarks/ipopt_mbb.png)
 ![IPOPT, stress constraints](benchmarks/ipopt_stress_lbracket.png)
 ![IPOPT, frequency](benchmarks/ipopt_frequency_beam.png)
+![Buckling-constrained column](benchmarks/buckling_column.png)
+![3D stress-based L-bracket](benchmarks/stress_lbracket_3d.png)
+![3D frequency beam](benchmarks/frequency_3d.png)
+![Adaptive frequency](benchmarks/amr_frequency.png)
+![Adaptive stress-constrained](benchmarks/amr_stress.png)
 
 The methods, results and discussion are in the [technical report](TECHNICAL_REPORT.md).
 

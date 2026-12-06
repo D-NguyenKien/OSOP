@@ -35,9 +35,9 @@
   "name": "fem_thermal_stress",
   "group": "FEM",
   "description": "Thermal stress: (a) a free body with a linear temperature field has zero stress (plane stress, plane strain, 3D); (b) a fully constrained body has sigma = -E alpha dT / (1 - nu) (plane stress) and -E alpha dT / (1 - 2 nu) (3D); (c) a free beam with a linear temperature through the depth bends with curvature alpha dT / h (exact tip deflection).",
-  "runtime_s": 0.05,
+  "runtime_s": 0.046,
   "provenance": {
-    "osop_version": "0.7.0",
+    "osop_version": "0.8.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -46,11 +46,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T17:03:50",
+    "timestamp": "2026-12-06T19:40:23",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "c2c68ad"
+    "git_commit": "32e8dc8"
   }
 }

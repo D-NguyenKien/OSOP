@@ -64,9 +64,9 @@
   "name": "fem_hyperelastic",
   "group": "FEM",
   "description": "Geometrically nonlinear analysis (total Lagrangian, neo-Hookean): homogeneous uniaxial stretch of a cube (exact nominal stress) and the large-deflection cantilever under an end load (elastica; reference values of Mattiasson 1981 for P L^2 / EI = 1, 2, 5, 10).",
-  "runtime_s": 2.908,
+  "runtime_s": 2.944,
   "provenance": {
-    "osop_version": "0.7.0",
+    "osop_version": "0.8.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -75,11 +75,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T17:03:53",
+    "timestamp": "2026-12-06T19:40:26",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "c2c68ad"
+    "git_commit": "32e8dc8"
   }
 }

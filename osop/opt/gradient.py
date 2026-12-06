@@ -21,6 +21,7 @@ name            objective                                   constraint {"type", 
 ``compliance``  weighted compliance c / c0                  c / limit - 1 <= 0
 ``stress``      p-norm von Mises stress                     c_n PN_k / limit - 1 <= 0 (each case)
 ``frequency``   max beta, beta <= lambda_i / lambda_0       1 - lambda_i / lambda_lim <= 0
+``buckling``    max beta, beta <= P_i / P_0                 1 - P_i / limit <= 0
 ==============  ==========================================  =================================
 
 Stress: qp-relaxed centroid von Mises stresses sigma_e = x_e^q sqrt(s_e^T V s_e) of all
@@ -33,6 +34,12 @@ Frequency: the bound formulation (Du & Olhoff 2007) maximises an extra variable 
 beta <= lambda_i / lambda_0 for all computed eigenvalues, so repeated eigenvalues and mode
 switching are handled without non-differentiability. A frequency constraint (limit in Hz,
 consistent units) requires every computed eigenvalue to stay above (2 pi f)^2.
+
+Buckling: linear buckling load factors P_i of the first load case (osop.opt.buckling; the
+geometric stiffness uses the stress interpolation x^p without Emin, so void elements cannot
+buckle). The objective maximises the lowest load factor with the same bound formulation; the
+constraint keeps the ``n_modes`` lowest load factors above ``limit`` (a factor on the applied
+load, e.g. 2 = buckling safety factor 2).
 
 The run is split into ``outer`` loops of at most ``inner_iter`` solver iterations, each
 warm-started from the previous design: the projection sharpness is doubled (continuation)
@@ -55,12 +62,14 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..fem.solver import Assembler
+from .buckling import BucklingModel
 from .frequency import FrequencyModel
 from .stress import StressModel
 from .topology import DensityMap, LoadStates, SIMPOptions, TopologyProblem
 
-OBJECTIVES = ("compliance", "volume", "stress", "frequency")
-CONSTRAINTS = ("volume", "compliance", "stress", "frequency")
+OBJECTIVES = ("compliance", "volume", "stress", "frequency", "buckling")
+CONSTRAINTS = ("volume", "compliance", "stress", "frequency", "buckling")
+BOUND_OBJECTIVES = ("frequency", "buckling")      # max-min eigenvalue problems (bound formulation)
 
 
 def ipopt_available() -> bool:
@@ -93,6 +102,8 @@ class NLPOptions:
                                      # 0.2 for the volume objective, 0.1 for the frequency objective)
     outer_tol: float = 1e-3          # stop when the mean density change between loops is below this
     solver: str = "ipopt"            # 'ipopt' or 'slsqp' (dense; small problems only)
+    hessian: str = "lbfgs"           # IPOPT Hessian: 'lbfgs' (limited-memory quasi-Newton) or 'exact'
+                                     # (compliance and volume functions only; dense, a few thousand elements)
     x0: float | None = None          # initial uniform density (default: volume limit or 0.5)
     verbose: bool = False
 
@@ -103,7 +114,7 @@ class NLPOptions:
         # switch order and a long interior-point run drifts far from feasibility
         # Minimum volume drives densities to zero, where a large step can cut a load path that
         # the stress constraint then cannot restore: it also works in shorter loops with a move limit.
-        freq, vol = self.objective == "frequency", self.objective == "volume"
+        freq, vol = self.objective in BOUND_OBJECTIVES, self.objective == "volume"
         if self.outer is None:
             self.outer = 20 if freq else 8 if vol else 5
         if self.inner_iter is None:
@@ -114,6 +125,8 @@ class NLPOptions:
             raise ValueError("move must be in (0, 1]")
         if self.solver not in ("ipopt", "slsqp"):
             raise ValueError("solver must be 'ipopt' or 'slsqp'")
+        if self.hessian not in ("lbfgs", "exact"):
+            raise ValueError("hessian must be 'lbfgs' or 'exact'")
         types = []
         for c in self.constraints:
             if c.get("type") not in CONSTRAINTS:
@@ -123,12 +136,18 @@ class NLPOptions:
             types.append(c["type"])
         if self.objective in types:
             raise ValueError(f"'{self.objective}' cannot be both objective and constraint")
-        if self.objective in ("compliance", "stress", "frequency") and "volume" not in types:
+        if self.objective in ("compliance", "stress", "frequency", "buckling") and "volume" not in types:
             raise ValueError(f"objective '{self.objective}' needs a volume constraint")
         if self.objective == "volume" and not types:
             raise ValueError("objective 'volume' needs at least one constraint (e.g. stress)")
         if not 0 < self.q < self.penal:
             raise ValueError("q must satisfy 0 < q < penal")
+        if self.hessian == "exact":
+            if self.solver != "ipopt":
+                raise ValueError("the exact Hessian is used by IPOPT only")
+            if not set(types) | {self.objective} <= {"compliance", "volume"}:
+                raise ValueError("the exact Hessian is available for compliance and volume functions only; "
+                                 "use hessian='lbfgs' for stress, frequency and buckling")
 
 
 @dataclass
@@ -171,6 +190,7 @@ class _Responses:
         self.need_stress = "stress" in kinds
         self.need_static = bool(kinds & {"compliance", "stress"})
         self.need_eigen = "frequency" in kinds
+        self.need_buckling = "buckling" in kinds
         if self.need_stress:
             self.smodel = StressModel(problem, opts.penal, opts.q, opts.pnorm, Emin=opts.Emin)
             self.asm, self.loads = self.smodel.asm, self.smodel.loads
@@ -178,7 +198,10 @@ class _Responses:
             self.asm, self.loads = Assembler(mesh, problem.material), LoadStates(problem)
         if self.need_eigen:
             self.fmodel = FrequencyModel(problem, opts.penal, opts.Emin, point_masses)
-        self.bound = opts.objective == "frequency"
+        if self.need_buckling:
+            self.bmodel = BucklingModel(problem, opts.penal, opts.Emin)
+        self.bound = opts.objective in BOUND_OBJECTIVES
+        self.bound_key = "lam0" if opts.objective == "frequency" else "P0"
         self.n = self.ne + (1 if self.bound else 0)
         self.cnorm = None                # stress normalisation per load case
         self.fscale, self.gscale = None, None
@@ -206,6 +229,9 @@ class _Responses:
             r, dE, drho = self.fmodel.eigen(xp, o.n_modes)
             out.update(eigenvalues=r.eigenvalues, frequencies=r.frequencies,
                        deig=[self.fmodel.sensitivity(r, k, dE, drho) for k in range(len(r.eigenvalues))])
+        if self.need_buckling:
+            rb = self.bmodel.evaluate(xp, o.n_modes)
+            out.update(load_factors=rb["load_factors"], dload=rb["grads"])
         self.n_evals += 1
         return out
 
@@ -228,6 +254,8 @@ class _Responses:
             ref["pn0"] = float(max(a["pn"]))
         if "lam0" not in ref and "eigenvalues" in a:
             ref["lam0"] = float(a["eigenvalues"][0])
+        if "P0" not in ref and "load_factors" in a:
+            ref["P0"] = float(a["load_factors"][0])
         if self.need_stress and self.cnorm is None:
             self.cnorm = np.ones(len(a["pn"]))
         f, df = 0.0, np.zeros(self.n)
@@ -239,15 +267,19 @@ class _Responses:
             w = [wk for wk, *_ in self.loads.cases]
             f = sum(wk * cn * pn for wk, cn, pn in zip(w, self.cnorm, a["pn"])) / ref["pn0"]
             df[:ne] = bp(sum(wk * cn * g for wk, cn, g in zip(w, self.cnorm, a["dpn"]))) / ref["pn0"]
-        else:                                                                # frequency: max beta
+        else:                                                                # frequency, buckling: max beta
             f, df[ne] = -z[ne], -1.0
         g, dg, eq = [], [], []
         if self.bound:
-            self.opts_modes = a["eigenvalues"]
-            for lam, dl in zip(a["eigenvalues"], a["deig"]):                 # beta - lambda_i / lambda0 <= 0
+            if o.objective == "frequency":
+                vals, dvals, r0 = a["eigenvalues"], a["deig"], ref["lam0"]
+            else:
+                vals, dvals, r0 = a["load_factors"], a["dload"], ref["P0"]
+            self.opts_modes = vals
+            for lam, dl in zip(vals, dvals):                                 # beta - lambda_i / lambda0 <= 0
                 row = np.zeros(self.n)
-                row[:ne], row[ne] = -bp(dl) / ref["lam0"], 1.0
-                g.append(z[ne] - lam / ref["lam0"])
+                row[:ne], row[ne] = -bp(dl) / r0, 1.0
+                g.append(z[ne] - lam / r0)
                 dg.append(row)
                 eq.append(False)
         for c in o.constraints:
@@ -263,6 +295,10 @@ class _Responses:
                 for cn, pn, gr in zip(self.cnorm, a["pn"], a["dpn"]):
                     g.append(cn * pn / lim - 1.0)
                     dg.append(np.r_[bp(cn * gr) / lim, np.zeros(self.n - ne)])
+            elif c["type"] == "buckling":                                    # load factors >= limit
+                for P, dP in zip(a["load_factors"], a["dload"]):
+                    g.append(1.0 - P / lim)
+                    dg.append(np.r_[-bp(dP) / lim, np.zeros(self.n - ne)])
             else:                                                            # frequency, Hz
                 lam_lim = (2 * np.pi * lim) ** 2
                 for lam, dl in zip(a["eigenvalues"], a["deig"]):
@@ -275,6 +311,82 @@ class _Responses:
             self.fscale, self.gscale = self._auto_scale(df, dg)
         fs, gs = o.scale * self.fscale, o.scale * self.gscale
         return {"f": fs * float(f), "df": fs * df, "g": gs * g, "dg": gs[:, None] * dg, "a": a}
+
+    # ------------------------------------------------------------------ exact Hessian
+    def hessian(self, z: np.ndarray, obj_factor: float, lagrange: np.ndarray) -> np.ndarray:
+        """Exact Hessian of the scaled Lagrangian obj_factor f + sum_j lagrange_j g_j (compliance
+        and volume functions), dense (n, n).
+
+        Compliance c = sum_k w_k F_k^T u_k with E = Emin + (1 - Emin) xp^p:
+            d2c/dxp_e dxp_f = 2 sum_k w_k g_ke^T K^-1 g_kf - delta_ef E''_e u_ke^T K0_e u_ke,
+            g_ke = E'_e K0_e u_ke (scattered).
+        Chain rule through the projection xp = P(xt) and the density filter xt = W x:
+            H_x = W^T [diag(P') H_xp diag(P') + diag(P'' df/dxp)] W."""
+        o, ne = self.opts, self.ne
+        e = self.at(z)
+        a = e["a"]
+        fs, gs = o.scale * self.fscale, o.scale * self.gscale
+        # weights of the compliance and volume functions in the scaled Lagrangian
+        wc, wv = 0.0, 0.0
+        if o.objective == "compliance":
+            wc += obj_factor * fs / self.ref["c0"]
+        else:
+            wv += obj_factor * fs
+        for j, c in enumerate(o.constraints):
+            lim = float(c["limit"])
+            if c["type"] == "compliance":
+                wc += lagrange[j] * gs[j] / lim
+            else:
+                wv += lagrange[j] * gs[j] / lim
+        xp, dp = a["xp"], a["dp"]
+        H = np.zeros((ne, ne))
+        gphys = wv * a["dvolume"]
+        if wc != 0.0 and "u" in a:
+            import scipy.sparse as sp
+            import scipy.sparse.linalg as spla
+            p, Emin = o.penal, o.Emin
+            dE = p * (1 - Emin) * xp ** (p - 1)
+            d2E = p * (p - 1) * (1 - Emin) * xp ** (p - 2)
+            K = self.asm.K(Emin + (1 - Emin) * xp ** p)
+            asm = self.asm
+            nd = asm.edofs.shape[1]
+            for (w, _, fixed, _), u in zip(self.loads.cases, a["u"]):
+                free = np.setdiff1d(np.arange(K.shape[0]), fixed)
+                pos = -np.ones(K.shape[0], int)
+                pos[free] = np.arange(len(free))
+                ue = u[asm.edofs]
+                ge = dE[:, None] * np.einsum("eij,ej->ei", asm.Ke0, ue)          # (ne, nd)
+                rows = pos[asm.edofs].ravel()
+                cols = np.repeat(np.arange(ne), nd)
+                keep = rows >= 0
+                G = sp.csc_matrix((ge.ravel()[keep], (rows[keep], cols[keep])), shape=(len(free), ne))
+                lu = spla.splu(K[free][:, free].tocsc())
+                Z = lu.solve(G.toarray())
+                ce = np.einsum("ei,ei->e", ue, np.einsum("eij,ej->ei", asm.Ke0, ue))
+                H += w * wc * (2.0 * (G.T @ Z) - np.diag(d2E * ce))
+            gphys = gphys + wc * a["dcompliance"]
+        d2p = self._projection_d2(z[:ne])
+        Hp = dp[:, None] * H * dp[None, :] + np.diag(d2p * gphys)
+        W = self.dmap.W
+        return np.asarray((W.T @ (W.T @ Hp.T).T))
+
+    def _projection_d2(self, x: np.ndarray) -> np.ndarray:
+        """Second derivative of the physical density with respect to the filtered density."""
+        dm = self.dmap
+        if dm.beta is None:
+            d2 = np.zeros(len(x))
+        else:
+            xt = dm.W @ x
+            b, eta = dm.beta, dm.opts.eta
+            den = np.tanh(b * eta) + np.tanh(b * (1.0 - eta))
+            th = np.tanh(b * (xt - eta))
+            d2 = -2.0 * b * b * th * (1.0 - th ** 2) / den
+        d2[dm.solid] = d2[dm.void] = 0.0
+        return d2
+
+    def bound_values(self, a: dict) -> np.ndarray:
+        """Eigenvalues bounded by beta: squared circular frequencies or buckling load factors."""
+        return a["eigenvalues"] if self.opts.objective == "frequency" else a["load_factors"]
 
     def _is_equality(self, c: dict) -> bool:
         """Volume constraints of the frequency objective are equalities by default: with the
@@ -314,6 +426,13 @@ class _IpoptAdapter:
     def jacobian(self, z):
         return self.r.at(z)["dg"].ravel()
 
+    def hessianstructure(self):
+        return np.tril_indices(self.r.n)
+
+    def hessian(self, z, lagrange, obj_factor):
+        H = self.r.hessian(z, obj_factor, lagrange)
+        return H[np.tril_indices(self.r.n)]
+
     def intermediate(self, alg_mod, iter_count, obj_value, inf_pr, inf_du, mu, d_norm, regularization_size,
                      alpha_du, alpha_pr, ls_trials):
         self.history.append({"outer": self.outer, "iter": int(iter_count), "objective": float(obj_value),
@@ -327,8 +446,9 @@ def _solve_ipopt(resp, z0, lb, ub, opts, history, outer, warm=None):
     cl = np.where(resp.equality, 0.0, -1e20)
     nlp = cyipopt.Problem(n=resp.n, m=m, problem_obj=_IpoptAdapter(resp, history, outer), lb=lb, ub=ub,
                           cl=cl, cu=np.zeros(m))
-    for k, val in (("hessian_approximation", "limited-memory"), ("limited_memory_max_history", 10),
-                   ("max_iter", opts.inner_iter), ("tol", opts.tol), ("acceptable_tol", 10 * opts.tol),
+    hess = (("hessian_approximation", "exact"),) if opts.hessian == "exact" else \
+        (("hessian_approximation", "limited-memory"), ("limited_memory_max_history", 10))
+    for k, val in (*hess, ("max_iter", opts.inner_iter), ("tol", opts.tol), ("acceptable_tol", 10 * opts.tol),
                    ("mu_strategy", "adaptive"), ("print_level", 5 if opts.verbose else 0), ("sb", "yes"),
                    ("bound_relax_factor", 0.0), ("nlp_scaling_method", "none")):
         nlp.add_option(k, val)
@@ -378,12 +498,16 @@ def _report(resp, z, opts):
         rsp["pnorm_stress"] = [float(p) for p in a["pn"]]
     if "frequencies" in a:
         rsp["frequencies"] = a["frequencies"].tolist()
+    if "load_factors" in a:
+        rsp["load_factors"] = a["load_factors"].tolist()
     if opts.objective == "compliance":
         val = rsp["compliance"]
     elif opts.objective == "volume":
         val = rsp["volume_fraction"]
     elif opts.objective == "stress":
         val = rsp["max_von_mises"]
+    elif opts.objective == "buckling":
+        val = float(a["load_factors"][0])
     else:
         val = float(np.sqrt(a["eigenvalues"][0]))
     cons = []
@@ -398,6 +522,9 @@ def _report(resp, z, opts):
         elif c["type"] == "stress":
             value = rsp["max_von_mises"]
             sat = value <= lim * (1 + 0.05)          # the p-norm is a smooth estimate of the maximum
+        elif c["type"] == "buckling":
+            value = float(a["load_factors"][0])
+            sat = value >= lim * (1 - 1e-3)
         else:
             value = float(a["frequencies"][0])
             sat = value >= lim * (1 - 1e-3)
@@ -405,7 +532,8 @@ def _report(resp, z, opts):
     return a, rsp, float(val), cons
 
 
-def run_nlp_topology(problem: TopologyProblem, opts: NLPOptions, point_masses=None) -> NLPResult:
+def run_nlp_topology(problem: TopologyProblem, opts: NLPOptions, point_masses=None,
+                     x0: np.ndarray | None = None) -> NLPResult:
     """Density-based topology optimization with IPOPT (or SLSQP): any objective of OBJECTIVES
     with any combination of CONSTRAINTS. See the module docstring."""
     if opts.solver == "ipopt" and not ipopt_available():
@@ -415,12 +543,14 @@ def run_nlp_topology(problem: TopologyProblem, opts: NLPOptions, point_masses=No
     resp = _Responses(problem, opts, point_masses)
     ne = resp.ne
     vol_lim = next((float(c["limit"]) for c in opts.constraints if c["type"] == "volume"), None)
-    x = np.full(ne, opts.x0 if opts.x0 is not None else (vol_lim if vol_lim is not None else 0.5))
+    if x0 is not None:                                                       # e.g. transferred design
+        x = np.clip(np.asarray(x0, float).copy(), 0.0, 1.0)
+    else:
+        x = np.full(ne, opts.x0 if opts.x0 is not None else (vol_lim if vol_lim is not None else 0.5))
     x[resp.dmap.solid], x[resp.dmap.void] = 1.0, 0.0
     lb, ub = np.zeros(resp.n), np.ones(resp.n)
     if resp.bound:
-        a = resp.analyse(x)
-        resp.ref["lam0"] = float(a["eigenvalues"][0])
+        resp.ref[resp.bound_key] = float(resp.bound_values(resp.analyse(x))[0])
         z = np.r_[x, 0.9]                                                    # beta / lambda0
         ub[ne] = 1e3
     else:
@@ -437,8 +567,8 @@ def run_nlp_topology(problem: TopologyProblem, opts: NLPOptions, point_masses=No
             lo[:ne] = np.maximum(0.0, z[:ne] - opts.move)
             hi[:ne] = np.minimum(1.0, z[:ne] + opts.move)
         if resp.bound:                                                       # feasible start for beta
-            lam = resp.analyse(z[:ne])["eigenvalues"]
-            z[ne] = 0.999 * lam.min() / resp.ref["lam0"]
+            lam = resp.bound_values(resp.analyse(z[:ne]))
+            z[ne] = 0.999 * lam.min() / resp.ref[resp.bound_key]
             if opts.move is not None:
                 warm = None                                                  # the bounds changed
         z, msg, ok = solve(resp, z, lo, hi, opts, history, k, warm)
@@ -490,7 +620,7 @@ def nlp_gradient_check(problem: TopologyProblem, opts: NLPOptions, x: np.ndarray
     resp = _Responses(problem, opts, point_masses)
     z = np.r_[x, 0.5] if resp.bound else np.asarray(x, float)
     if resp.bound:
-        resp.ref["lam0"] = float(resp.analyse(x)["eigenvalues"][0])
+        resp.ref[resp.bound_key] = float(resp.bound_values(resp.analyse(x))[0])
     e = resp._scaled(z)
     rng = np.random.default_rng(seed)
     free = np.setdiff1d(np.arange(resp.ne), np.r_[resp.dmap.solid, resp.dmap.void])

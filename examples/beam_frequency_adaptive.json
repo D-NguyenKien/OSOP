@@ -1,0 +1,11 @@
+{
+  "name": "beam_frequency_adaptive",
+  "description": "Maximum fundamental frequency of a clamped-clamped beam carrying a mid-span mass, with adaptive mesh refinement driven by the first mode shape and the density gradient",
+  "geometry": {"type": "rectangle", "L": 8.0, "H": 1.0},
+  "mesh": {"h": 0.2},
+  "material": {"E": 1000.0, "nu": 0.3, "rho": 1.0},
+  "boundary_conditions": [{"set": ["left", "right"], "components": [0, 1]}],
+  "optimization": {"type": "topology", "objective": "frequency", "volfrac": 0.5, "rmin": 0.3,
+                   "projection": true, "point_masses": [{"at": [4.0, 0.5], "mass": 1.0}],
+                   "adaptive": {"cycles": 3, "iters_per_cycle": 30, "final_iters": 150, "h_min": 0.05, "h_max": 0.2}}
+}

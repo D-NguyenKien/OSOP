@@ -247,7 +247,7 @@ def test_project_validation_errors():
     assert not validate_project({**base, "optimization": {**topo, "objective": "weight"}})["valid"]
     assert validate_project({**base, "material": rho, "analysis": {"type": "modal"}})["valid"]
     assert not validate_project({**base, "analysis": {"type": "modal"}})["valid"]             # rho
-    assert not validate_project({**base, "analysis": {"type": "buckling"}})["valid"]
+    assert not validate_project({**base, "analysis": {"type": "creep"}})["valid"]
     assert not validate_project({**base, "loads": ld, "optimization": {"type": "frame_sizing"}})["valid"]
     frame = {"geometry": {"type": "frame", "nodes": [[0, 0], [1, 0]], "members": [[0, 1]],
                           "node_sets": {"a": [0], "b": [1]}},

@@ -139,6 +139,11 @@ def list_capabilities() -> dict:
                           "boundaries": ["top", "right", "left", "bottom", "inner_h", "inner_v",
                                          "load (pad > 0)"],
                           "regions": ["domain", "pad, design (pad > 0)"]},
+            "l_bracket_3d": {"params": {"L": "outer size", "a": "arm width", "pad": "load-pad size (default 0)",
+                                        "T": "thickness (z, default 10)"},
+                             "boundaries": ["top", "right", "left", "bottom", "inner_h", "inner_v", "front",
+                                            "back", "load (pad > 0)"],
+                             "regions": ["domain", "pad, design (pad > 0)"]},
             "truss": {"params": {"nodes": "[[x,y],...]", "bars": "[[i,j],...]", "node_sets": "{name: [i,...]}"}},
             "frame": {"params": {"nodes": "[[x,y],...]", "members": "[[i,j],...]", "node_sets": "{name: [i,...]}",
                                  "section": "{kind: rectangle (with width b, size = height) | circle "
@@ -169,6 +174,8 @@ def list_capabilities() -> dict:
                       "boundary_conditions (optional)}]; the objective is the weighted sum of compliances",
         "analysis": {"static": "default", "modal": "natural frequencies and mode shapes; analysis "
                                                   "{type: modal, n_modes}; needs material.rho",
+                     "buckling": "linear buckling load factors and modes of the first load case; analysis "
+                                 "{type: buckling, n_modes (4)}; continuum elements, compressive loads",
                      "heat": "steady heat conduction; material.k; section thermal {temperatures: [{set, "
                              "value}], loads: [{type: flux, set, q} | {type: convection, set, h, T_inf} | "
                              "{type: source, Q, region?}]}; no boundary_conditions needed",
@@ -189,16 +196,20 @@ def list_capabilities() -> dict:
                         "max_iter, passive_solid, passive_void; projection true (Heaviside, with beta, "
                         "beta_max, beta_interval, eta) for crisp 0/1 designs; add 'adaptive' {cycles, "
                         "iters_per_cycle, final_iters, h_min, h_max} for adaptive mesh refinement "
-                        "(2D triangles and 3D tetrahedra). method 'beso': bi-directional evolutionary "
+                        "(2D triangles and 3D tetrahedra; also with the frequency objective and with "
+                        "method ipopt/slsqp, not with BESO). Stress and frequency objectives work in 3D. method 'beso': bi-directional evolutionary "
                         "optimization (0/1 design); keys volfrac, er, ar_max, rmin, penal, tau, max_iter. "
                         "'objective': 'compliance' (default); 'stress' (BESO, weighted compliance and "
                         "p-norm von Mises with adjoint sensitivities; keys stress_weight, pnorm, q); "
                         "'frequency' (SIMP, maximize the fundamental eigenfrequency; needs material.rho; "
                         "keys n_modes, move, eta_oc, point_masses [{set or at, mass}]). "
                         "method 'ipopt' (needs cyipopt) or 'slsqp' (small meshes): gradient-based SIMP with "
-                        "objective 'compliance' | 'volume' | 'stress' | 'frequency' and a list of constraints "
-                        "[{type: volume | compliance | stress | frequency, limit}] (e.g. minimum compliance with "
-                        "a hard von Mises limit); keys rmin, projection, beta_max, outer, inner_iter, move",
+                        "objective 'compliance' | 'volume' | 'stress' | 'frequency' | 'buckling' and a list of "
+                        "constraints [{type: volume | compliance | stress | frequency | buckling, limit}] (e.g. "
+                        "minimum compliance with a hard von Mises limit, or buckling load factors >= limit for "
+                        "the first load case); keys rmin, projection, beta_max, outer, inner_iter, move, n_modes, "
+                        "hessian ('lbfgs' default | 'exact': ipopt, compliance/volume only, slow on large meshes), "
+                        "adaptive",
             "shape_rbf": "RBF morphing of a hole boundary at constant area; keys hole, n_ctrl, max_iter, "
                          "gradient ('adjoint' default, or 'fd')",
             "sizing": "minimum-weight truss sizing; keys stress_limit, disp_limit, A_min, A_max",

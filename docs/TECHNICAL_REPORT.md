@@ -1,11 +1,11 @@
 # OSOP – Technical Report: Verification and Benchmark Results
 
-**Software:** OSOP 0.7.0 – Open Structural Optimization Platform (development version)
+**Software:** OSOP 0.8.0 – Open Structural Optimization Platform (development version)
 **Author:** D. Nguyen Kien, School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam. Email: d.nguyenkien@haui.edu.vn or nkdung@hotmail.com
 **Date:** 6 December 2026
 **License:** MIT. © 2026 D. Nguyen Kien.
 
-This report describes what OSOP 0.7.0 implements and how it was verified. All figures and numbers come from `osop bench run -o docs/benchmarks`. The full JSON results are stored in `docs/benchmarks/`, together with library versions, parameters and run times. Running the same command reproduces them.
+This report describes what OSOP 0.8.0 implements and how it was verified. All figures and numbers come from `osop bench run -o docs/benchmarks`. The full JSON results are stored in `docs/benchmarks/`, together with library versions, parameters and run times. Running the same command reproduces them.
 
 ---
 
@@ -14,12 +14,12 @@ This report describes what OSOP 0.7.0 implements and how it was verified. All fi
 | Area | Implemented | Verification |
 |---|---|---|
 | CAD and meshing | Parametric OpenCASCADE geometry, STEP/IGES/BREP import, STEP export, 2D/3D Gmsh meshing | 7 tests; figures `docs/figures/cad_mesh_*.png` |
-| Finite element analysis | Linear static elasticity: bar2, tri3, tri6, quad4, quad8, quad9, tet4, tet10, hex8, hex20, plane frames (beam2); modal analysis; heat conduction, thermal stress, dynamics, hyperelasticity, J2 plasticity; AMG/PETSc solvers | 14 benchmarks against analytical solutions and CalculiX |
-| Optimization | SIMP topology (OC, Heaviside projection), BESO, several load cases, stress-based and frequency topology, gradient-based topology with several constraints (IPOPT), truss and frame sizing, RBF shape with adjoint gradients | 11 benchmarks with literature, closed-form or comparative references |
-| Adaptive mesh refinement | ZZ error estimator (SPR for quadratic elements), adaptive FEM with linear or quadratic elements, adaptive topology optimization in 2D and 3D | 4 benchmarks against uniform refinement |
-| Workflow | JSON project files with validation, command-line interface, Python API, MCP server, provenance records | 24 example projects; workflow and MCP tests |
+| Finite element analysis | Linear static elasticity: bar2, tri3, tri6, quad4, quad8, quad9, tet4, tet10, hex8, hex20, plane frames (beam2); modal and linear buckling analysis; heat conduction, thermal stress, dynamics, hyperelasticity, J2 plasticity; AMG/PETSc solvers | 15 benchmarks against analytical solutions and CalculiX |
+| Optimization | SIMP topology (OC, Heaviside projection), BESO, several load cases, stress-based and frequency topology (2D and 3D), gradient-based topology with several constraints including buckling, with L-BFGS or exact Hessian (IPOPT), truss and frame sizing, RBF shape with adjoint gradients | 15 benchmarks with literature, closed-form or comparative references |
+| Adaptive mesh refinement | ZZ error estimator (SPR for quadratic elements), adaptive FEM with linear or quadratic elements, adaptive topology optimization in 2D and 3D (compliance, frequency, IPOPT with stress constraints) | 6 benchmarks against uniform refinement |
+| Workflow | JSON project files with validation, command-line interface, Python API, MCP server, provenance records | 28 example projects; workflow and MCP tests |
 
-**Test suite:** 100/100 tests pass (`pytest -q`). **Benchmark Hub:** 21/21 benchmarks pass (about 12 min; the three IPOPT benchmarks are skipped without IPOPT).
+**Test suite:** 173/173 tests pass (`pytest -q`). **Benchmark Hub:** 36/36 benchmarks pass (about 36 min; the six benchmarks that need IPOPT are skipped without it).
 
 ---
 
@@ -263,6 +263,60 @@ SLSQP with direct-differentiation sensitivities of the member-end stresses \(N/A
 - The frequency design is greyer than the OC design.
 - An MMA-type optimizer remains the reference method for topology optimization; it is not included for licensing reasons.
 
+### 3.11 Buckling (`fem_buckling_euler`, `opt_ipopt_buckling_column`)
+**Linear buckling.** The prebuckling state \(Ku = F\) defines the geometric stiffness \(K_\sigma(u)\), and the load factors solve \((K + \lambda K_\sigma)\phi = 0\), computed as the largest \(\mu = 1/\lambda\) of \(-K_\sigma\phi = \mu K\phi\) (Lanczos with a sparse LU of \(K\)).
+
+| `fem_buckling_euler` (cantilever column 0.5 × 10, Euler \(P_{cr} = \pi^2EI/4L^2\)) | Error of λ1 |
+|---|---|
+| quad4, 2D | +0.6% |
+| quad8, 2D | **−0.17%**; λ2/λ1 = 8.9 (theory 9) |
+| hex20, 3D | **−0.15%** |
+| hex8, 3D | +12% (bending locking of linear hexahedra) |
+
+**Optimization.** Interpolation after Ferrari, Sigmund & Guest (2021): \(E_K = E_{\min} + (1-E_{\min})x^p\) for the stiffness and \(E_G = x^p\) for the prestress, so void elements cannot buckle. The adjoint sensitivity of \(\mu\),
+
+$$
+\frac{\partial\mu}{\partial x_e} = -E_G'\,\phi_e^\mathsf{T}K^0_{\sigma,e}\phi_e + E_K'\,w_e^\mathsf{T}K^0_e u_e - \mu E_K'\,\phi_e^\mathsf{T}K^0_e\phi_e, \qquad K w = \partial(\phi^\mathsf{T}K_\sigma\phi)/\partial u,
+$$
+
+agrees with finite differences to 1e-7–2e-6 on quad4, tri6 and hex8 meshes (NLP gradients with buckling constraints: 2e-5 in the benchmark, criterion 1e-4). The constraint is \(\lambda_i \ge L\) for the four lowest load factors; the objective uses the bound formulation.
+
+| `opt_ipopt_buckling_column` (column 1 × 3, central top load, V ≤ 0.25) | λ1 | Compliance |
+|---|---|---|
+| (a) minimum compliance, h = 1/15 (2824 elements) | 0.308 | reference |
+| (b) + \(\lambda_i \ge 2\lambda_1^{(a)}\) = 0.617 | **0.618** (feasible) | **+40%** |
+| (b) on a finer mesh, h = 0.05 (study, not in the hub) | 0.591 = limit | +28%, 1065 s |
+
+Design (a) is a single slender column; design (b) is an A-frame with a brace, the expected answer to a buckling limit.
+
+![Buckling-constrained column](benchmarks/buckling_column.png)
+
+### 3.12 3D stress and frequency topology optimization (`opt_stress_lbracket_3d`, `opt_frequency_3d`)
+The stress (BESO) and frequency (OC) methods and all IPOPT responses run on 3D meshes. The 3D adjoint stress, compliance, eigenvalue and NLP gradients agree with finite differences to 1e-8–2e-6 (hex8 and tet4).
+
+| Benchmark | Result | Reference |
+|---|---|---|
+| `opt_stress_lbracket_3d` (L-bracket extruded to T = 10, 13 356 tet4, V = 0.4) | peak von Mises **−24%**, compliance **+2.2%** | minimum-compliance BESO design |
+| `opt_frequency_3d` (clamped beam 8 × 1 × 1, 48 × 6 × 6 hex8, mid-span mass, V = 0.5) | ω1 1.163 → **2.394** (×2.06); IPOPT: 2.167 in 369 s (study) | uniform beam of the same mass |
+
+![3D stress-based L-bracket](benchmarks/stress_lbracket_3d.png)
+
+![3D frequency beam](benchmarks/frequency_3d.png)
+
+**Observation.** Without a non-structural mass, the 3D frequency design (and the adaptive 2D one) became disconnected: removing a whole section lowers the mass as much as the stiffness. The benchmarks therefore carry a mid-span mass of a quarter of the structural mass.
+
+### 3.13 Exact Hessian for IPOPT (`opt_ipopt_exact_hessian`)
+For compliance and volume responses, `hessian: "exact"` passes the Hessian of the Lagrangian of the nested problem,
+\(\nabla^2 c = 2G^\mathsf{T}K^{-1}G - \operatorname{diag}(E''_e c_e)\) with \(G_{:,e} = E'_e K_e u\), chained through the projection and the filter: \(W^\mathsf{T}[D H D + \operatorname{diag}(P''g)]W\). It agrees with finite differences of the gradient (1.4e-7).
+
+| MBB beam, minimum compliance | Exact Hessian | L-BFGS |
+|---|---|---|
+| 15 × 5 (study) | 0.30 s | 0.15 s |
+| 30 × 10 (benchmark) | 7.8 s, 211 iterations, c = 195.7 | 0.31 s, 54 iterations, c = 201.7 |
+| 60 × 20 (study) | 437 s | 4.1 s |
+
+**Result: the exact Hessian is slower, not faster.** It reached a 3% lower compliance on the 30 × 10 beam, but took 25× longer, and the gap grows with the mesh. The matrix is dense (one solve per element, \(O(n_e^3)\) factorization in IPOPT's KKT system), and the problem is nonconvex, so IPOPT spends many iterations on inertia correction. It is kept as a verified option for small problems, with L-BFGS as the default. A simultaneous analysis and design (SAND) formulation with a sparse Hessian was prototyped: IPOPT's derivative checker found no errors, but it did not converge on the MBB beam (c = 365 after 500 iterations against 210 nested), so it was not included.
+
 ## 4. Adaptive mesh refinement
 
 ### 4.1 Adaptive FEM (`amr_kirsch`)
@@ -347,9 +401,23 @@ Adaptive topology optimization uses the same machinery in 3D (`test_adaptive_top
 
 ![Quadratic AMR](benchmarks/amr_kirsch_quadratic.png)
 
+### 4.6 Adaptive topology optimization with frequency and IPOPT (`amr_topology_frequency`, `amr_topology_stress`)
+The adaptive loop now drives the frequency OC optimizer and the gradient-based optimizer. For the frequency objective, the ZZ indicator is computed from the first mode shape.
+
+| Benchmark | Adaptive | Uniform mesh at h_min |
+|---|---|---|
+| `amr_topology_frequency` (beam 8 × 1 with mid-span mass, h_min = 0.05) | ω1 = **2.486**, 3068 DOF, 16 s | ω1 = 2.456, 7776 DOF, 53 s |
+| `amr_topology_stress` (L-bracket, IPOPT, V ≤ 0.5, vM ≤ 60, h_min = 1.5) | c = **26.35**, max vM 62.4, 5160 DOF, 96 s | c = 27.15, max vM 58.9, 7102 DOF, 157 s |
+
+In both cases the adaptive run reaches an equal or better objective with fewer DOF and in less time. The adaptive stress design exceeds the stress limit by 4% (within the 5% p-norm tolerance), the uniform one does not.
+
+![Adaptive frequency](benchmarks/amr_frequency.png)
+
+![Adaptive stress-constrained](benchmarks/amr_stress.png)
+
 ## 5. Workflow
 
-One JSON project file describes the whole chain: geometry → mesh → material → constraints and loads → optimization. `osop validate` checks it without solving, and `osop run` produces a result folder with provenance. Twenty-four example projects are in `examples/`.
+One JSON project file describes the whole chain: geometry → mesh → material → constraints and loads → optimization. `osop validate` checks it without solving, and `osop run` produces a result folder with provenance. Twenty-eight example projects are in `examples/`.
 
 ## 6. Limitations
 
@@ -360,7 +428,8 @@ One JSON project file describes the whole chain: geometry → mesh → material 
 | Elements | Linear and quadratic triangles, quadrilaterals, tetrahedra and hexahedra (no 27-node hexahedra, no reduced integration or incompatible modes, so hex8/quad4 are stiff in bending). Hexahedral meshes of general geometry come from tetrahedron subdivision and are irregular. |
 | AMR | Remeshing with triangles (2D) and tetrahedra (3D) of order 1 or 2; quadrilateral and hexahedral meshes are not adapted. In 3D the size field is interpolated by inverse-distance weighting. |
 | Nonlinear and multiphysics | Hyperelasticity: dead loads, 2D plane strain only, no follower pressure, no arc-length control (snap-through and buckling paths are not followed). Plasticity: small strain, isotropic hardening, plane strain and 3D (no plane stress). Thermal coupling is one-way (temperature → stress). Dynamics: linear, homogeneous supports. None of these analyses is coupled with optimization yet. |
-| Topology | OC and BESO: compliance (one or several load cases), stress (BESO, weighted with compliance) and fundamental frequency objectives with one volume constraint. IPOPT/SLSQP (optional): any objective with several volume, compliance, stress and frequency constraints (section 3.10), at a higher computational cost. Stress and frequency responses are 2D-tested only and are not combined with adaptive refinement. |
+| Topology | OC and BESO: compliance (one or several load cases), stress (BESO, weighted with compliance) and fundamental frequency objectives with one volume constraint. IPOPT/SLSQP (optional): any objective with several volume, compliance, stress, frequency and buckling constraints (sections 3.10–3.11), at a higher computational cost. Buckling responses use the first load case only. The exact Hessian is limited to compliance and volume and is much slower than L-BFGS beyond a few hundred elements (section 3.13). BESO is not combined with adaptive refinement. |
+| Buckling | Linear (bifurcation) buckling only; no imperfections or post-buckling path. Frame sizing does not check member buckling. |
 | Frequency | OC heuristic with a step safeguard: ω1 oscillates at high projection sharpness (section 3.7). |
 | RBF shape | Adjoint gradients with semi-analytic element derivatives; the hole parametrization is polar (star-shaped holes). |
 | Sizing | Trusses and plane frames (rectangular or circular solid sections; Euler–Bernoulli, no buckling or second-order effects). |
@@ -370,7 +439,7 @@ One JSON project file describes the whole chain: geometry → mesh → material 
 
 ```bash
 pip install -e ".[dev,mcp,ipopt,amg]" && pytest -q   # all tests
-osop bench run -o docs/benchmarks             # 29 benchmarks + figures
+osop bench run -o docs/benchmarks             # 36 benchmarks + figures
 python examples/make_figures.py               # CAD/mesh and FEM figures
 ```
 

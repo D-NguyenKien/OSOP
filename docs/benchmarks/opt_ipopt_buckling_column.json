@@ -1,0 +1,51 @@
+{
+  "metrics": {
+    "a_compliance": 1.2039397770019652e-05,
+    "a_load_factors": [
+      0.3084545741157796,
+      2.2415280194607305,
+      6.412893886554312,
+      11.96808828034221
+    ],
+    "b_compliance": 1.683432547341628e-05,
+    "b_load_factors": [
+      0.6184932046386232,
+      1.1160771329661994,
+      2.3425245344163845,
+      2.6743382217002494
+    ],
+    "buckling_limit": 0.6169091482315592,
+    "compliance_increase": 0.3982697303462215,
+    "b_volume_fraction": 0.2499999999889575,
+    "a_grayness": 0.07580614364719482,
+    "b_grayness": 0.16561918246510074,
+    "n_elements": 2824,
+    "gradient_fd_error": 1.8306901947651166e-05
+  },
+  "figures": [
+    "docs/benchmarks/buckling_column.png"
+  ],
+  "passed": true,
+  "criterion": "design (b) feasible: volume <= 0.25 and lowest load factor >= 2 lambda_1(a); NLP gradient (with buckling constraints) within 1e-4 of finite differences",
+  "name": "opt_ipopt_buckling_column",
+  "group": "OPT",
+  "description": "Buckling-constrained topology optimization (IPOPT) of a column 1 x 3 compressed by a central top load, V <= 0.25: (a) minimum compliance; (b) minimum compliance with the four lowest buckling load factors >= 2 lambda_1(a) (Ferrari, Sigmund & Guest 2021 setting). NLP gradients against finite differences.",
+  "runtime_s": 368.351,
+  "provenance": {
+    "osop_version": "0.8.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T19:31:43",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "32e8dc8"
+  }
+}

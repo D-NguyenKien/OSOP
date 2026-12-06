@@ -220,6 +220,41 @@ def box(spec):
     }
 
 
+@builder("l_bracket_3d")
+def l_bracket_3d(spec):
+    """The L-bracket of 'l_bracket' extruded to thickness T (z from 0 to T).
+
+    Boundaries (faces): 'top', 'right', 'left', 'bottom', 'inner_h', 'inner_v', 'front' (z = 0),
+    'back' (z = T); with ``pad`` > 0 also the region 'pad' and the face 'load' as in 2D.
+    """
+    L, a, pad, T = spec["L"], spec["a"], spec.get("pad", 0.0), spec.get("T", 10.0)
+    occ = gmsh.model.occ
+    sq = occ.addBox(0, 0, 0, L, L, T)
+    cut = occ.addBox(a, a, -1, L - a + 1, L - a + 1, T + 2)
+    out, _ = occ.cut([(3, sq)], [(3, cut)])
+    regions = {}
+    if pad > 0:
+        pb = occ.addBox(L - pad, a - pad, 0, pad, pad, T)
+        occ.fragment(out, [(3, pb)])
+        occ.synchronize()
+        pad_v = _bbox_entities(3, L - pad, a - pad, 0, L, a, T)
+        regions = {"pad": pad_v, "design": [t for _, t in gmsh.model.getEntities(3) if t not in pad_v]}
+    occ.synchronize()
+    b = {
+        "top": _bbox_entities(2, 0, L, 0, a, L, T),
+        "right": _bbox_entities(2, L, 0, 0, L, a, T),
+        "left": _bbox_entities(2, 0, 0, 0, 0, L, T),
+        "bottom": _bbox_entities(2, 0, 0, 0, L, 0, T),
+        "inner_h": _bbox_entities(2, a, a, 0, L, a, T),
+        "inner_v": _bbox_entities(2, a, a, 0, a, L, T),
+        "front": _bbox_entities(2, 0, 0, 0, L, L, 0),
+        "back": _bbox_entities(2, 0, 0, T, L, L, T),
+    }
+    if pad > 0:
+        b["load"] = _bbox_entities(2, L, a - pad, 0, L, a, T)
+    return {"boundaries": b, "regions": {"domain": [t for _, t in gmsh.model.getEntities(3)], **regions}}
+
+
 @builder("bracket3d")
 def bracket3d(spec):
     """Extruded (plate) version of the bracket with cylindrical bolt holes."""

@@ -77,6 +77,26 @@ vm_nodes = nodal_average(mesh, vm)            # smoothed values for plotting
 
 In Python: `osop.fem.modal.modal_analysis(mesh, material, loadcase, n_modes)`. For a cantilever the first frequency is within 1% of Euler–Bernoulli theory (`fem_modal_cantilever`).
 
+## Linear buckling
+
+`"analysis": {"type": "buckling", "n_modes": 4}` computes the buckling load factors \(\lambda_i\) and modes of the first load case: the load \(\lambda F\) buckles the structure. The prebuckling displacements \(u\) solve \(Ku = F\); their stresses \(\sigma\) give the geometric (stress) stiffness
+
+$$
+K_\sigma = \sum_e \int_e G^\mathsf{T} S(\sigma)\, G \, dV,
+$$
+
+and the load factors solve \((K + \lambda K_\sigma)\phi = 0\). They are computed as the largest eigenvalues \(\mu = 1/\lambda\) of \(-K_\sigma\phi = \mu K\phi\) (Lanczos), and only positive load factors are returned. A load that produces only tension has none, and the analysis reports an error.
+
+- **Elements:** all continuum elements (tri3/6, quad4/8/9, tet4/10, hex8/20).
+- **Output:** `load_factors`, `critical_load_factor`, the modes in the VTU file and, in 2D, `buckling_mode_1.png`.
+
+```json
+"loads": [{"type": "traction", "set": "top", "vector": [0.0, -2.0]}],
+"analysis": {"type": "buckling", "n_modes": 4}
+```
+
+In Python: `osop.fem.buckling.linear_buckling(mesh, material, loadcase, n_modes)`. For a cantilever column the first load factor agrees with Euler's \(P_{cr} = \pi^2EI/(4L^2)\) within 0.2% with quad8 and hex20 elements, and the second-to-first ratio is 8.9 (theory 9) (`fem_buckling_euler`). Linear hex8 elements lock in bending and overestimate \(P_{cr}\) by 12% on the same mesh; use quadratic elements or a finer mesh.
+
 ## Plane frames
 
 `geometry.type: frame` gives a plane frame of Euler–Bernoulli beam-columns with 3 DOF per node \((u_x, u_y, \theta_z)\). Members are rigidly connected. The section of each member is set by one size: the height of a rectangle of width `b`, or the diameter of a circle (`"section": {"kind": "rectangle", "b": 50}` or `{"kind": "circle"}`). Boundary conditions take components 0, 1, 2; loads are `[Fx, Fy]` or `[Fx, Fy, Mz]` at the nodes of a set.

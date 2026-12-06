@@ -12,9 +12,9 @@
   "name": "fem_frame_beams",
   "group": "FEM",
   "description": "Plane frame element (Euler-Bernoulli beam-column) against closed-form beam results: cantilever tip deflection PL^3/3EI and root stress, fixed-fixed beam with central load PL^3/192EI, inclined cantilever with combined axial and bending load.",
-  "runtime_s": 0.004,
+  "runtime_s": 0.003,
   "provenance": {
-    "osop_version": "0.7.0",
+    "osop_version": "0.8.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -23,11 +23,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T16:51:55",
+    "timestamp": "2026-12-06T19:13:53",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "c2c68ad"
+    "git_commit": "32e8dc8"
   }
 }

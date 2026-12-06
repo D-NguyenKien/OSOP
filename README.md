@@ -18,7 +18,7 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
 | **Affiliation** | School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam |
 | **Email** | d.nguyenkien@haui.edu.vn or nkdung@hotmail.com |
 | **ORCID** | [0000-0002-6406-1158](https://orcid.org/0000-0002-6406-1158) |
-| **Version** | 0.7.0 (development version) |
+| **Version** | 0.8.0 (development version) |
 | **Copyright** | © 2026 D. Nguyen Kien |
 | **License** | MIT – see [LICENSE](LICENSE) |
 
@@ -31,16 +31,16 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
 
 - **Optimization-first.** The finite element core is the analysis engine of the design loop.
 - **CAD and meshing.** Parametric geometry on the OpenCASCADE kernel, STEP/IGES/BREP import and STEP export, and 2D/3D meshing with Gmsh: linear (tri3, quad4, tet4, hex8) and quadratic (tri6, tet10, quad8, quad9, hex20) elements, with curved mid-nodes on the CAD geometry. Supports local refinement and background size fields.
-- **Verified FEM.** Linear elastostatics with bar2, tri3, tri6, quad4, quad8, quad9, tet4, tet10, hex8 and hex20 elements (isoparametric), plane Euler–Bernoulli frames, and vectorised sparse assembly; modal analysis (consistent mass, shift-invert Lanczos). Verified against analytical solutions (including higher-order patch tests and beam theory) and the CalculiX solver.
+- **Verified FEM.** Linear elastostatics with bar2, tri3, tri6, quad4, quad8, quad9, tet4, tet10, hex8 and hex20 elements (isoparametric), plane Euler–Bernoulli frames, and vectorised sparse assembly; modal analysis (consistent mass, shift-invert Lanczos) and linear buckling (geometric stiffness). Verified against analytical solutions (including higher-order patch tests and beam theory) and the CalculiX solver.
 - **Multiphysics and nonlinear analysis.** Steady and transient heat conduction (flux, convection, sources), thermal stress, structural dynamics (Newmark time integration, harmonic response with Rayleigh or structural damping), geometrically nonlinear hyperelasticity (total Lagrangian, neo-Hookean) and J2 plasticity (return mapping, consistent tangent), each verified against analytical solutions.
 - **Large models.** Conjugate gradients with an algebraic multigrid preconditioner (pyamg, optional) or PETSc (optional) for 3D models above 1e5 DOF.
 - **Optimization methods:**
   - topology optimization (SIMP + density filter, optional Heaviside projection with β-continuation) with the Optimality Criteria, and bi-directional evolutionary structural optimization (BESO, soft-kill), on any mesh, 2D or 3D, for one or **several load cases**;
-  - **stress-based** topology optimization (BESO, p-norm von Mises stress with adjoint sensitivities) and **frequency** topology optimization (maximum fundamental eigenfrequency, SIMP);
-  - **gradient-based topology optimization with several constraints** through the open-source **IPOPT** optimizer (optional): any of compliance, volume, stress or frequency as objective, with hard volume, compliance, stress and frequency constraints;
+  - **stress-based** topology optimization (BESO, p-norm von Mises stress with adjoint sensitivities) and **frequency** topology optimization (maximum fundamental eigenfrequency, SIMP), in 2D and 3D;
+  - **gradient-based topology optimization with several constraints** through the open-source **IPOPT** optimizer (optional): any of compliance, volume, stress, frequency or **buckling** load factor as objective, with hard volume, compliance, stress, frequency and buckling constraints, a limited-memory or exact Hessian, in 2D and 3D;
   - sizing optimization of trusses and **plane frames** (SLSQP with analytic sensitivities);
   - shape optimization by radial-basis-function (RBF) mesh morphing with **adjoint** gradients.
-- **Adaptive Structural Optimization.** The ZZ error estimator and the density-gradient indicator drive remeshing of the CAD geometry inside the topology optimization loop, in 2D and 3D, with design-field transfer and volume preservation. Error-driven adaptive analysis is also available on its own, with linear or quadratic elements (superconvergent patch recovery).
+- **Adaptive Structural Optimization.** The ZZ error estimator and the density-gradient indicator drive remeshing of the CAD geometry inside the topology optimization loop (compliance, frequency and IPOPT with stress constraints), in 2D and 3D, with design-field transfer and volume preservation. Error-driven adaptive analysis is also available on its own, with linear or quadratic elements (superconvergent patch recovery).
 - **Benchmark Hub.** Standard problems with pass/fail criteria and a reproducibility record for every run (versions, parameters, timings).
 - **Automation.** JSON project files with validation, a command-line interface and a Python API.
 - **AI-ready.** An MCP server lets AI assistants (Claude Desktop, Claude Code, IDE agents) set up, validate, run and inspect models through controlled tools.
@@ -80,10 +80,14 @@ osop run examples/beam_frequency.json              # maximum fundamental frequen
 osop run examples/beam_modal.json                  # modal analysis (natural frequencies)
 osop run examples/portal_frame_sizing.json         # minimum-weight sizing of a portal frame
 osop run examples/lbracket_stress_ipopt.json       # hard stress constraint with IPOPT (needs cyipopt)
+osop run examples/column_buckling.json             # linear buckling of a column (Euler load)
+osop run examples/column_buckling_ipopt.json       # buckling-constrained topology optimization (needs cyipopt)
+osop run examples/lbracket3d_stress.json           # 3D stress-based topology optimization
+osop run examples/beam_frequency_adaptive.json     # adaptive frequency topology optimization
 osop cad examples/bracket_cad.json -o bracket.step # export parametric geometry to STEP
 osop mesh '{"type": "bracket"}' -s 3 -o mesh.png   # mesh a geometry
 osop bench list                                    # list the Benchmark Hub
-osop bench run -o benchmark_results                # run all benchmarks (~12 min)
+osop bench run -o benchmark_results                # run all benchmarks (~40 min)
 ```
 
 Every `osop run` writes a self-contained result folder:
@@ -151,7 +155,7 @@ Tools: `list_capabilities`, `list_examples`, `get_example`, `validate_project`, 
 
 ## Verification (Benchmark Hub)
 
-All 29 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](docs/TECHNICAL_REPORT.md).
+All 36 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](docs/TECHNICAL_REPORT.md).
 
 | Benchmark | Reference | OSOP result |
 |---|---|---|
@@ -183,6 +187,12 @@ All 29 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 | 3D AMR, thick plate with hole (exact plane-strain solution) | uniform tet4 refinement | 6.6× fewer DOF for the same exact error; effectivity 0.91–0.96 |
 | AMR with quadratic elements (SPR estimator) | uniform tri6 / tet10 refinement | 7.0× (2D) and 5.6× (3D) fewer DOF; effectivity 0.89–1.0 |
 | Adaptive topology optimization, bracket | uniform fine mesh | same compliance (+0.06%) with 60% of the DOF, 2.8× faster |
+| Euler buckling of a cantilever column | π²EI/(4L²) | quad8 −0.17%, hex20 −0.15%; λ2/λ1 = 8.9 (theory 9) |
+| IPOPT, column with buckling constraint λ ≥ 2λ1 | minimum-compliance column | λ1 0.308 → 0.618 for +40% compliance (braced frame) |
+| 3D stress-based L-bracket (13 356 tets) | minimum-compliance design | peak von Mises −24% for +2.2% compliance |
+| 3D frequency, clamped beam with mid-span mass | uniform beam of the same mass | ω1 × 2.06 |
+| Adaptive frequency / IPOPT stress topology | uniform fine mesh | equal or better objective with 39% / 73% of the DOF |
+| Exact IPOPT Hessian (MBB beam) | finite differences; L-BFGS | error 1.4e-7; 25× slower than L-BFGS on 300 elements (dense Hessian) |
 
 ## Repository layout
 
@@ -191,8 +201,8 @@ All 29 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 | `osop/model.py` | common data model: Mesh, Material, boundary conditions, loads |
 | `osop/geometry.py` | parametric OpenCASCADE geometry, CAD import/export, named boundary groups |
 | `osop/mesh.py` | Gmsh meshing, local refinement, background size fields |
-| `osop/fem/` | elements, sparse assembly, loads, solvers, post-processing, modal analysis, plane frames |
-| `osop/opt/` | topology (SIMP-OC, Heaviside projection; BESO; load cases; IPOPT/SLSQP with several constraints), stress and frequency topology, sizing (truss, frame), shape (RBF morphing, adjoint) |
+| `osop/fem/` | elements, sparse assembly, loads, solvers, post-processing, modal and buckling analysis, plane frames |
+| `osop/opt/` | topology (SIMP-OC, Heaviside projection; BESO; load cases; IPOPT/SLSQP with several constraints), stress, frequency and buckling topology, sizing (truss, frame), shape (RBF morphing, adjoint) |
 | `osop/amr/` | error estimation, marking, remeshing, field transfer, adaptive loops |
 | `osop/benchmarks/` | analytical solutions, benchmark definitions, provenance |
 | `osop/workflow.py`, `osop/cli.py` | project workflow, validation and command-line interface |
@@ -207,22 +217,22 @@ All 29 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 
 - FreeCAD workbench (graphical user interface)
 - Level-set topology optimization
-- Stress and frequency objectives in 3D and with adaptive refinement; buckling
-- Exact Hessians or an MMA-type method of OSOP's own for faster gradient-based topology optimization
+- An MMA-type method of OSOP's own, or a sparse (SAND) formulation, for faster gradient-based topology optimization
+- Buckling with several load cases; nonlinear (post-)buckling
 - A C++/PETSc back end for large models
 
 ## How to cite
 
 If you use OSOP in your research, please cite it. Citation metadata is provided in [`CITATION.cff`](CITATION.cff); GitHub's **"Cite this repository"** button exports it as APA or BibTeX.
 
-> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (Version 0.7.0) [Computer software].
+> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (Version 0.8.0) [Computer software].
 > https://github.com/D-NguyenKien/OSOP
 
 ```bibtex
 @software{NguyenKien_OSOP_2026,
   author  = {Nguyen Kien, D.},
   title   = {{OSOP - Open Structural Optimization Platform}},
-  version = {0.7.0},
+  version = {0.8.0},
   year    = {2026},
   url     = {https://github.com/D-NguyenKien/OSOP},
   license = {MIT}

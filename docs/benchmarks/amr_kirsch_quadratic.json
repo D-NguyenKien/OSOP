@@ -10,7 +10,7 @@
           "compliance": 25.933291330554475,
           "exact_rel_error": 0.026302917514546803,
           "effectivity": 1.3542123334318923,
-          "time_s": 0.04387685500023508
+          "time_s": 0.025712698999996064
         },
         {
           "cycle": 1,
@@ -20,7 +20,7 @@
           "compliance": 25.95068600038796,
           "exact_rel_error": 0.0024239860651671455,
           "effectivity": 0.9632602662102624,
-          "time_s": 0.19087508600023284
+          "time_s": 0.21787418399981107
         },
         {
           "cycle": 2,
@@ -30,7 +30,7 @@
           "compliance": 25.95083727911379,
           "exact_rel_error": 0.0002823320710125737,
           "effectivity": 0.9912637844203304,
-          "time_s": 0.6686575960002301
+          "time_s": 0.914507195000624
         },
         {
           "cycle": 3,
@@ -40,7 +40,7 @@
           "compliance": 25.95083853612958,
           "exact_rel_error": 0.00017832467507626623,
           "effectivity": 0.9957046616948113,
-          "time_s": 1.2430260929995711
+          "time_s": 1.0808718009975564
         }
       ],
       "uniform": [
@@ -82,7 +82,7 @@
           "compliance": 11.811121590895958,
           "exact_rel_error": 0.02358411021704057,
           "effectivity": 0.9360914086793707,
-          "time_s": 0.48064691299987317
+          "time_s": 0.4245116259990027
         },
         {
           "cycle": 1,
@@ -92,7 +92,7 @@
           "compliance": 11.81741949774723,
           "exact_rel_error": 0.00479235136421581,
           "effectivity": 0.8918644533943882,
-          "time_s": 2.528352551000353
+          "time_s": 2.8836287680023815
         },
         {
           "cycle": 2,
@@ -102,7 +102,7 @@
           "compliance": 11.81759566066729,
           "exact_rel_error": 0.0028323870080922526,
           "effectivity": 0.9247385236369118,
-          "time_s": 3.64389103800022
+          "time_s": 3.2234987999981968
         }
       ],
       "uniform": [
@@ -143,9 +143,9 @@
   "name": "amr_kirsch_quadratic",
   "group": "AMR",
   "description": "Error-driven AMR with quadratic elements: tri6 on the 2D Kirsch plate and tet10 on the thick 3D plate (plane strain, exact Kirsch solution). ZZ estimator with superconvergent patch recovery (SPR), equidistribution with the h^(2 + dim/2) element error model, vs uniform quadratic meshes, measured with the EXACT energy error.",
-  "runtime_s": 31.305,
+  "runtime_s": 29.656,
   "provenance": {
-    "osop_version": "0.7.0",
+    "osop_version": "0.8.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -154,11 +154,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T16:54:38",
+    "timestamp": "2026-12-06T19:16:32",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "c2c68ad"
+    "git_commit": "32e8dc8"
   }
 }

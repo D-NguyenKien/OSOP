@@ -15,3 +15,5 @@
 ::: osop.opt.frame_sizing
 
 ::: osop.opt.gradient
+
+::: osop.opt.buckling

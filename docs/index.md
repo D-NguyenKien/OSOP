@@ -16,9 +16,9 @@ CAD  →  Mesh  →  FEM  →  Optimization  →  Adaptive Mesh Refinement  → 
 |---|---|
 | **CAD** | Parametric geometry on the OpenCASCADE kernel; STEP/IGES/BREP import; STEP export; named boundaries |
 | **Mesh** | Gmsh: tri3, quad4, tet4, hex8 and quadratic tri6, tet10, quad8, quad9, hex20 (curved edges); local refinement; background size fields |
-| **FEM** | Linear static elasticity (2D plane stress/strain, 3D, trusses, plane frames) and modal analysis; heat conduction (steady, transient), thermal stress, dynamics (Newmark, harmonic response), hyperelasticity (large deformation) and J2 plasticity; AMG and PETSc solvers for large models; verified against exact solutions and CalculiX |
-| **Optimization** | SIMP topology optimization (OC, Heaviside projection) and BESO with several load cases; stress-based and frequency topology optimization; several constraints with IPOPT (optional); truss and frame sizing (SLSQP); RBF shape optimization with adjoint gradients |
-| **Adaptive mesh** | ZZ error estimator (SPR for quadratic elements), adaptive FEM with linear or quadratic elements and adaptive topology optimization in 2D and 3D |
+| **FEM** | Linear static elasticity (2D plane stress/strain, 3D, trusses, plane frames) modal and linear buckling analysis; heat conduction (steady, transient), thermal stress, dynamics (Newmark, harmonic response), hyperelasticity (large deformation) and J2 plasticity; AMG and PETSc solvers for large models; verified against exact solutions and CalculiX |
+| **Optimization** | SIMP topology optimization (OC, Heaviside projection) and BESO with several load cases; stress-based and frequency topology optimization in 2D and 3D; several constraints with IPOPT (optional), including buckling; truss and frame sizing (SLSQP); RBF shape optimization with adjoint gradients |
+| **Adaptive mesh** | ZZ error estimator (SPR for quadratic elements), adaptive FEM with linear or quadratic elements and adaptive topology optimization in 2D and 3D (compliance, frequency, IPOPT with stress constraints) |
 | **Results** | JSON results with provenance, VTU files for ParaView, PNG figures |
 | **Automation** | JSON project files, command-line interface, Python API, MCP server for AI agents |
 

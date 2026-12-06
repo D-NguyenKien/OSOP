@@ -1,0 +1,43 @@
+{
+  "metrics": {
+    "n_elements": 13356,
+    "compliance_design_max_vm": 8.659584572373147,
+    "compliance_design_compliance": 2.7916997144577818,
+    "stress_design_max_vm": 6.582597209534426,
+    "stress_design_compliance": 2.8530549360366795,
+    "peak_stress_reduction": 0.2398483836586084,
+    "compliance_increase": 0.02197772964661948,
+    "volume_fraction": 0.4000371739472014,
+    "iterations": [
+      55,
+      54
+    ],
+    "gradient_fd_error": 1.7919173779504596e-05
+  },
+  "figures": [
+    "docs/benchmarks/stress_lbracket_3d.png"
+  ],
+  "passed": true,
+  "criterion": "peak von Mises reduced by > 15% (quick mesh 5%) for < 10% more compliance; volume 0.4; 3D NLP gradients (stress objective, stress constraint with projection) within 1e-4 of finite differences",
+  "name": "opt_stress_lbracket_3d",
+  "group": "OPT",
+  "description": "Stress-based topology optimization in 3D: the L-bracket extruded to thickness 10 (tetrahedra), BESO with the weighted compliance / p-norm von Mises objective (w = 0.5) against the minimum-compliance BESO design, V = 0.4; 3D adjoint stress, compliance and NLP gradients against finite differences.",
+  "runtime_s": 78.98,
+  "provenance": {
+    "osop_version": "0.8.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-06T19:33:02",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "32e8dc8"
+  }
+}

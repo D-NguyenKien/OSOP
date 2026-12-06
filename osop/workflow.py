@@ -216,11 +216,11 @@ FREQUENCY_KEYS = ("volfrac", "penal", "rmin", "move", "eta_oc", "max_iter", "tol
 TOPOLOGY_METHODS = ("simp", "beso", "ipopt", "slsqp")
 NLP_METHODS = ("ipopt", "slsqp")
 TOPOLOGY_OBJECTIVES = ("compliance", "stress", "frequency")
-NLP_OBJECTIVES = ("compliance", "volume", "stress", "frequency")
+NLP_OBJECTIVES = ("compliance", "volume", "stress", "frequency", "buckling")
 NLP_KEYS = ("objective", "constraints", "penal", "rmin", "projection", "beta", "beta_max", "eta", "pnorm", "q",
-            "n_modes", "outer", "inner_iter", "tol", "outer_tol", "scale", "x0")
+            "n_modes", "outer", "inner_iter", "tol", "outer_tol", "scale", "x0", "move", "hessian")
 ANALYSIS_TYPES = ("static", "modal", "heat", "transient_heat", "thermal_stress", "dynamic", "harmonic",
-                  "nonlinear")
+                  "nonlinear", "buckling")
 
 
 def _nlp_options(opt: dict, method: str):
@@ -234,6 +234,14 @@ def _nlp_options(opt: dict, method: str):
     kw["constraints"] = cons
     kw.setdefault("objective", "compliance")
     return NLPOptions(solver=method, **kw)
+
+
+def _check_adaptive_topology(opt: dict, errors: list):
+    from .amr.adapt import AdaptiveTopologyOptions
+    try:
+        AdaptiveTopologyOptions(**{k: v for k, v in opt["adaptive"].items()})
+    except (TypeError, ValueError) as exc:
+        errors.append(f"invalid optimization.adaptive options: {exc}")
 
 
 def _topology_kind(opt: dict) -> tuple[str, str]:
@@ -324,11 +332,13 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
                     errors.append("frequency responses need a positive material density rho")
                 if "frequency" in kinds and project.get("load_cases"):
                     errors.append("frequency responses use the boundary conditions only: remove 'load_cases'")
-                if kinds & {"compliance", "stress"} and not _all_loads(project):
-                    errors.append("compliance and stress responses need loads")
+                if kinds & {"compliance", "stress", "buckling"} and not _all_loads(project):
+                    errors.append("compliance, stress and buckling responses need loads")
+                if "buckling" in kinds and project.get("load_cases"):
+                    warnings.append("buckling responses use the first load case")
                 if "adaptive" in opt:
-                    errors.append("adaptive remeshing is available with method 'simp' only")
-                unknown = set(opt) - set(NLP_KEYS) - {"type", "method", "volfrac", "passive_solid", "passive_void",
+                    _check_adaptive_topology(opt, errors)
+                unknown = set(opt) - set(NLP_KEYS) - {"type", "method", "volfrac", "passive_solid", "passive_void", "adaptive",
                                                        "point_masses"}
                 for k in sorted(unknown):
                     warnings.append(f"option '{k}' is not used by method '{method}'")
@@ -340,7 +350,8 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
                     errors.append("the stress objective is solved by BESO: use method 'beso'")
                 StressOptions(**{k: opt[k] for k in STRESS_KEYS if k in opt})
                 if "adaptive" in opt:
-                    errors.append("adaptive remeshing is available with the compliance objective (SIMP) only")
+                    errors.append("adaptive remeshing is not available with BESO: use method 'ipopt' for "
+                                  "stress problems with adaptive refinement")
             elif objective == "frequency":
                 from .opt.frequency import FrequencyOptions
                 if method != "simp":
@@ -349,14 +360,14 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
                 if float(project.get("material", {}).get("rho", 0.0)) <= 0:
                     errors.append("frequency optimization needs a positive material density rho")
                 if "adaptive" in opt:
-                    errors.append("adaptive remeshing is available with the compliance objective (SIMP) only")
+                    _check_adaptive_topology(opt, errors)
                 if project.get("load_cases"):
                     errors.append("the frequency objective uses the boundary conditions only: remove 'load_cases'")
             elif method == "beso":
                 from .opt.beso import BESOOptions
                 BESOOptions(**{k: opt[k] for k in BESO_KEYS if k in opt})
                 if "adaptive" in opt:
-                    errors.append("adaptive remeshing is available with method 'simp' only")
+                    errors.append("adaptive remeshing is not available with BESO (use 'simp' or 'ipopt')")
                 for k in ("projection", "filter", "move", "beta", "beta_max", "beta_interval", "eta"):
                     if k in opt:
                         warnings.append(f"option '{k}' is a SIMP option and is ignored by BESO")
@@ -505,12 +516,22 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
         if method in NLP_METHODS:
             from .opt.gradient import run_nlp_topology
             no = _nlp_options(opt, method)
-            cons = ", ".join(f"{c['type']} <= {c['limit']}" if c["type"] != "frequency" else
-                             f"frequency >= {c['limit']}" for c in no.constraints)
+            cons = ", ".join(f"{c['type']} <= {c['limit']}" if c["type"] not in ("frequency", "buckling") else
+                             f"{c['type']} >= {c['limit']}" for c in no.constraints)
             step(f"gradient-based topology optimisation ({method.upper()}): {no.objective} subject to {cons}")
-            s, v = pf(mesh)
-            prob = TopologyProblem(mesh, mat, lcf(mesh), s, v, None if no.objective == "frequency" else weights)
-            r = run_nlp_topology(prob, no, point_masses=_point_masses(opt.get("point_masses"), mesh))
+            if "adaptive" in opt:
+                a = opt["adaptive"]
+                step(f"adaptive remeshing ({a.get('cycles', 3)} cycles)")
+                ao = AdaptiveTopologyOptions(method="nlp", nlp=no, **{**{"iters_per_cycle": 3}, **a})
+                out = adaptive_topology(project["geometry"], project.get("mesh", {}).get("h", 4.0), mat, lcf, pf,
+                                        ao, verbose=verbose, weights=weights,
+                                        point_masses_fn=lambda m: _point_masses(opt.get("point_masses"), m))
+                r = out["result"]
+                results["cycles"] = out["cycles"]
+            else:
+                s, v = pf(mesh)
+                prob = TopologyProblem(mesh, mat, lcf(mesh), s, v, None if no.objective == "frequency" else weights)
+                r = run_nlp_topology(prob, no, point_masses=_point_masses(opt.get("point_masses"), mesh))
             results.update({"objective": no.objective, "objective_value": r.objective_value,
                             "constraints": r.constraints, "feasible": r.feasible, **r.responses,
                             "volume_fraction": r.responses["volume_fraction"], "iterations":
@@ -534,10 +555,20 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
         elif objective == "frequency":
             from .opt.frequency import FrequencyOptions, run_frequency
             step("frequency topology optimisation (SIMP, maximum fundamental eigenfrequency)")
-            s, v = pf(mesh)
-            r = run_frequency(TopologyProblem(mesh, mat, lcf(mesh), s, v),
-                              FrequencyOptions(**{k: opt[k] for k in FREQUENCY_KEYS if k in opt}),
-                              point_masses=_point_masses(opt.get("point_masses"), mesh))
+            fo = FrequencyOptions(**{k: opt[k] for k in FREQUENCY_KEYS if k in opt})
+            if "adaptive" in opt:
+                a = opt["adaptive"]
+                step(f"adaptive remeshing ({a.get('cycles', 3)} cycles)")
+                ao = AdaptiveTopologyOptions(method="frequency", frequency=fo, **a)
+                out = adaptive_topology(project["geometry"], project.get("mesh", {}).get("h", 4.0), mat, lcf, pf,
+                                        ao, verbose=verbose,
+                                        point_masses_fn=lambda m: _point_masses(opt.get("point_masses"), m))
+                r = out["result"]
+                results["cycles"] = out["cycles"]
+            else:
+                s, v = pf(mesh)
+                r = run_frequency(TopologyProblem(mesh, mat, lcf(mesh), s, v), fo,
+                                  point_masses=_point_masses(opt.get("point_masses"), mesh))
             results.update({"frequencies": r.frequencies.tolist(), "initial_frequencies": r.initial_frequencies.tolist(),
                             "frequency": r.frequency})
         elif method == "beso":

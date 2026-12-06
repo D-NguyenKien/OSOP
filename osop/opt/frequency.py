@@ -146,11 +146,12 @@ class FrequencyModel:
 
 
 def run_frequency(problem: TopologyProblem, opts: FrequencyOptions, point_masses=None,
-                  callback=None) -> FrequencyResult:
+                  callback=None, x0: np.ndarray | None = None) -> FrequencyResult:
     """Maximise the fundamental natural frequency for a given volume (SIMP, damped OC).
 
     ``problem.loadcase`` provides the supports (its loads are ignored); the material density
-    ``rho`` must be positive. ``point_masses`` = [(node indices, mass), ...].
+    ``rho`` must be positive. ``point_masses`` = [(node indices, mass), ...]. ``x0`` is an
+    optional initial design (one value per element, e.g. transferred from a previous mesh).
     """
     t0 = time.perf_counter()
     mesh = problem.mesh
@@ -163,7 +164,7 @@ def run_frequency(problem: TopologyProblem, opts: FrequencyOptions, point_masses
                       problem.passive_solid, problem.passive_void)
     fixed_mask = np.zeros(ne, bool)
     fixed_mask[dmap.solid] = fixed_mask[dmap.void] = True
-    x = np.full(ne, opts.volfrac)
+    x = np.full(ne, opts.volfrac) if x0 is None else np.clip(np.asarray(x0, float).copy(), 0.0, 1.0)
     x[dmap.solid], x[dmap.void] = 1.0, 0.0
     target = opts.volfrac * Vtot
     history, converged, dl_old, f_init = [], False, None, None

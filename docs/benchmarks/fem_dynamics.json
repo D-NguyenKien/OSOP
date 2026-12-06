@@ -27,9 +27,9 @@
   "name": "fem_dynamics",
   "group": "FEM",
   "description": "Structural dynamics of a cantilever (quad8): Newmark average-acceleration integration of a smooth load pulse against the exact modal superposition of the same discrete system (second-order convergence in dt); step load (dynamic amplification ~2); harmonic response with Rayleigh damping against exact modal superposition; resonance at the first natural frequency.",
-  "runtime_s": 0.408,
+  "runtime_s": 0.532,
   "provenance": {
-    "osop_version": "0.7.0",
+    "osop_version": "0.8.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -38,11 +38,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T17:03:50",
+    "timestamp": "2026-12-06T19:40:23",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "c2c68ad"
+    "git_commit": "32e8dc8"
   }
 }

@@ -142,45 +142,109 @@ def adaptive_fem(spec: dict, h0: float, material: Material, loadcase_fn, opts: A
 
 
 # ------------------------------------------------------------ Adaptive topology optimisation
+TOPOLOGY_AMR_METHODS = ("simp", "frequency", "nlp")
+
+
 @dataclass
 class AdaptiveTopologyOptions:
     simp: SIMPOptions = field(default_factory=SIMPOptions)
     cycles: int = 3                 # number of remeshing cycles
-    iters_per_cycle: int = 25       # SIMP iterations before each remesh
-    final_iters: int = 150
+    iters_per_cycle: int = 25       # iterations before each remesh (NLP: outer loops, default 3)
+    final_iters: int = 150          # iterations on the final mesh (NLP: the outer loops of `nlp`)
     h_min: float = 0.5
     h_max: float = 4.0
     theta_error: float = 0.5        # Dorfler fraction for FEM-error marking
     grad_threshold: float = 0.15    # density jump across element triggering refinement
     void_threshold: float = 0.05    # void elements are coarsened
+    method: str = "simp"            # 'simp' (compliance, OC), 'frequency' (OC) or 'nlp' (IPOPT / SLSQP)
+    frequency: object = None        # FrequencyOptions for method 'frequency'
+    nlp: object = None              # NLPOptions for method 'nlp' (any objective and constraints)
+
+    def __post_init__(self):
+        if self.method not in TOPOLOGY_AMR_METHODS:
+            raise ValueError(f"method must be one of {TOPOLOGY_AMR_METHODS}")
+        if self.method == "frequency" and self.frequency is None:
+            from ..opt.frequency import FrequencyOptions
+            self.frequency = FrequencyOptions()
+        if self.method == "nlp" and self.nlp is None:
+            raise ValueError("method 'nlp' needs NLPOptions in `nlp`")
+        if self.cycles < 0:
+            raise ValueError("cycles must be >= 0")
+
+
+def _optimise(prob: TopologyProblem, opts: AdaptiveTopologyOptions, x0, last: bool, point_masses=None):
+    """One optimisation stage on the current mesh. Returns (result, design x, physical density,
+    displacement or mode shape for the error estimator, its energy, record entries, volume
+    fraction to preserve on the next mesh)."""
+    from ..fem.solver import Assembler
+    if opts.method == "simp":
+        so = opts.simp
+        o = SIMPOptions(**{**so.__dict__, "max_iter": opts.final_iters if last else opts.iters_per_cycle})
+        res = run_simp(prob, o, x0=x0)
+        rec = {"iterations": len(res.history), "compliance": res.compliance}
+        return res, res.x, res.xphys, res.u, res.compliance, rec, so.volfrac, so
+    if opts.method == "frequency":
+        from ..opt.frequency import interpolation, run_frequency
+        fo = opts.frequency
+        o = type(fo)(**{**fo.__dict__, "max_iter": opts.final_iters if last else opts.iters_per_cycle})
+        res = run_frequency(prob, o, point_masses=point_masses, x0=x0)
+        rec = {"iterations": len(res.history), "frequency": float(res.frequency),
+               "frequencies": res.frequencies.tolist()}
+        lam = float((2 * np.pi * res.frequencies[0]) ** 2)
+        return res, res.x, res.xphys, res.modes[:, 0], lam, rec, fo.volfrac, fo
+    from ..opt.gradient import run_nlp_topology
+    from ..opt.topology import LoadStates
+    no = opts.nlp
+    outer = no.outer if last else (opts.iters_per_cycle if opts.iters_per_cycle <= 10 else 3)
+    o = type(no)(**{**no.__dict__, "outer": outer})
+    res = run_nlp_topology(prob, o, point_masses=point_masses, x0=x0)
+    rec = {"iterations": sum(1 for h in res.history if "iter" in h), "objective_value": res.objective_value,
+           "feasible": res.feasible, **{k: v for k, v in res.responses.items() if not isinstance(v, list)}}
+    if no.objective == "frequency" or not prob.loadcases[0].loads:
+        from ..opt.frequency import FrequencyModel
+        r, _, _ = FrequencyModel(prob, no.penal, no.Emin, point_masses).eigen(res.xphys, 1)
+        field_, energy = r.modes[:, 0], float(r.eigenvalues[0])
+    else:
+        K = Assembler(prob.mesh, prob.material).K(no.Emin + (1 - no.Emin) * res.xphys ** no.penal)
+        energy, us = LoadStates(prob).solve(K)
+        field_ = us[0]
+    vol = next((float(c["limit"]) for c in no.constraints if c["type"] == "volume"),
+               res.responses["volume_fraction"])
+    return res, res.x, res.xphys, field_, float(energy), rec, vol, no
 
 
 def adaptive_topology(spec: dict, h0: float, material: Material, loadcase_fn, passive_fn,
-                      opts: AdaptiveTopologyOptions, verbose: bool = False, weights=None) -> dict:
+                      opts: AdaptiveTopologyOptions, verbose: bool = False, weights=None,
+                      point_masses_fn=None) -> dict:
     """Adaptive Structural Optimisation loop.
 
     loadcase_fn(mesh) -> LoadCase or list of LoadCase (weights: one per load case; the error
-    estimator uses the first load case) ; passive_fn(mesh) -> (solid_idx, void_idx)
-    Returns dict with final TopologyResult, per-cycle records and timings.
+    estimator uses the first load case, or the first mode shape for frequency problems);
+    passive_fn(mesh) -> (solid_idx, void_idx); point_masses_fn(mesh) -> point masses
+    (frequency responses). ``opts.method`` selects the optimizer of every stage: SIMP-OC for
+    compliance, the frequency OC of osop.opt.frequency, or the general NLP of
+    osop.opt.gradient (stress, frequency, compliance and volume objectives and constraints).
+    Returns dict with the final result, per-cycle records and timings.
     """
     t_start = time.perf_counter()
     mesh = M.generate(spec, h=h0)
     x0 = None
     cycles = []
-    so = opts.simp
     for cyc in range(opts.cycles + 1):
         last = cyc == opts.cycles
         solid, void = passive_fn(mesh)
-        prob = TopologyProblem(mesh, material, loadcase_fn(mesh), solid, void, weights)
-        o = SIMPOptions(**{**so.__dict__, "max_iter": opts.final_iters if last else opts.iters_per_cycle})
-        res = run_simp(prob, o, x0=x0)
-        scale = so.Emin + res.xphys**so.penal * (1 - so.Emin)
-        eta, _ = zz_estimator(mesh, material, res.u, scale)
+        lw = None if opts.method == "frequency" or (opts.method == "nlp" and opts.nlp.objective == "frequency") \
+            else weights
+        prob = TopologyProblem(mesh, material, loadcase_fn(mesh), solid, void, lw)
+        pm = point_masses_fn(mesh) if point_masses_fn else None
+        res, x, xphys, fld, energy, info, volfrac, mo = _optimise(prob, opts, x0, last, pm)
+        scale = mo.Emin + xphys ** mo.penal * (1 - mo.Emin)
+        eta, _ = zz_estimator(mesh, material, fld, scale)
         est = float(np.sqrt((eta**2).sum()))
-        rec = {"cycle": cyc, "n_elements": int(mesh.n_elements), "n_dofs": int(mesh.n_dofs),
-               "iterations": len(res.history), "compliance": res.compliance,
-               "volume_fraction": res.volume_fraction, "est_rel_error": est / np.sqrt(res.compliance + est**2),
-               "grayness": res.grayness, "time_s": res.runtime_s}
+        rec = {"cycle": cyc, "n_elements": int(mesh.n_elements), "n_dofs": int(mesh.n_dofs), **info,
+               "volume_fraction": float(mesh.measures() @ xphys / mesh.measures().sum()),
+               "est_rel_error": est / np.sqrt(abs(energy) + est**2),
+               "grayness": float(np.mean(4 * xphys * (1 - xphys))), "time_s": res.runtime_s}
         if verbose:
             print(rec)
         if last:
@@ -188,25 +252,25 @@ def adaptive_topology(spec: dict, h0: float, material: Material, loadcase_fn, pa
             break
         # --- combined refinement indicator
         mark_err = dorfler_mark(eta, opts.theta_error)
-        g = density_gradient_indicator(mesh, res.xphys)
+        g = density_gradient_indicator(mesh, xphys)
         mark_des = g > opts.grad_threshold
         h = mesh.element_size()
         target = h.copy()
         refine = mark_err | mark_des
         target[refine] = h[refine] * 0.5
-        coarsen = (~refine) & (res.xphys < opts.void_threshold)
+        coarsen = (~refine) & (xphys < opts.void_threshold)
         target[coarsen] = h[coarsen] * 2.0
         rec.update({"refined": int(refine.sum()), "marked_error": int(mark_err.sum()),
                     "marked_design": int(mark_des.sum()), "coarsened": int(coarsen.sum())})
         cycles.append(rec)
         t0 = time.perf_counter()
         new = remesh(spec, mesh, target, opts.h_max, opts.h_min)
-        x_new = transfer_element_field(mesh, res.x, new)
+        x_new = transfer_element_field(mesh, x, new)
         s_new, v_new = passive_fn(new)
         fixed = np.zeros(new.n_elements, bool)
         fixed[s_new] = fixed[v_new] = True
         x_new[s_new], x_new[v_new] = 1.0, 0.0
-        x0 = preserve_volume(x_new, new.measures(), so.volfrac, fixed)
+        x0 = preserve_volume(x_new, new.measures(), volfrac, fixed)
         rec["remesh_transfer_s"] = time.perf_counter() - t0
         mesh = new
     return {"result": res, "cycles": cycles, "runtime_s": time.perf_counter() - t_start}
