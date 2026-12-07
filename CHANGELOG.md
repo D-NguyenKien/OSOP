@@ -2,6 +2,21 @@
 
 All notable changes to OSOP are listed here. Author: D. Nguyen Kien.
 
+## 0.9.0 – 2026-12-07
+
+### Added
+- **Design export to STEP and STL** (`osop.export`): the density design of any topology optimization is turned into geometry.
+  - 2D: iso-contour by marching triangles; B-spline iso-lines and straight domain-boundary edges; planar OpenCASCADE faces with holes (`design_2d.step`), extruded to the thickness (`design.step`, `design.stl`).
+  - 3D: watertight iso-surface by marching tetrahedra (hexahedra split about face and body centres), closed by the clipped domain boundary; binary STL and a faceted STEP solid written directly (`FACETED_BREP`).
+  - Volume-preserving threshold (exact region volume of the piecewise-linear density), Taubin smoothing with every point kept on its mesh edge (no self-intersections) and a volume-restoring shift of the points along their edges, removal of small pieces, consistently oriented STL.
+- Project option `optimization.export` (`true` or `{formats, iso, smooth, min_part, thickness, mesh_size, splines}`) and the command `osop export RESULT_DIR`, which exports a finished run.
+- Geometry type `stl_file`: meshes a closed STL surface, for example an exported design, keeping internal cavities.
+- `osop.io.read_vtu` reads the VTU files written by OSOP.
+- Benchmark `cad_export_reanalysis`: exported cantilevers (2D and 3D) are meshed again from the STEP/STL files and re-analysed (exported volume 1.000 / 0.999 of the design, compliance ratio 0.98 in 2D and 0.95 in 3D). Twelve tests in `tests/test_export.py`.
+
+### Changed
+- The MCP server also confines `stl_file` paths to the workspace.
+
 ## 0.8.0 – 2026-12-06
 
 ### Added

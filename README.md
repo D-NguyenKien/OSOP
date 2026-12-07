@@ -18,7 +18,7 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
 | **Affiliation** | School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam |
 | **Email** | d.nguyenkien@haui.edu.vn or nkdung@hotmail.com |
 | **ORCID** | [0000-0002-6406-1158](https://orcid.org/0000-0002-6406-1158) |
-| **Version** | 0.8.0 (development version) |
+| **Version** | 0.9.0 (development version) |
 | **Copyright** | © 2026 D. Nguyen Kien |
 | **License** | MIT – see [LICENSE](LICENSE) |
 
@@ -41,6 +41,7 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
   - sizing optimization of trusses and **plane frames** (SLSQP with analytic sensitivities);
   - shape optimization by radial-basis-function (RBF) mesh morphing with **adjoint** gradients.
 - **Adaptive Structural Optimization.** The ZZ error estimator and the density-gradient indicator drive remeshing of the CAD geometry inside the topology optimization loop (compliance, frequency and IPOPT with stress constraints), in 2D and 3D, with design-field transfer and volume preservation. Error-driven adaptive analysis is also available on its own, with linear or quadratic elements (superconvergent patch recovery).
+- **Design export.** Optimized topology designs are exported as STEP (2D: extruded solid with B-spline edges; 3D: faceted solid) and as closed, consistently oriented STL for CAD and 3D printing, with a volume-preserving threshold and smoothing. Exported files can be meshed again and re-analysed.
 - **Benchmark Hub.** Standard problems with pass/fail criteria and a reproducibility record for every run (versions, parameters, timings).
 - **Automation.** JSON project files with validation, a command-line interface and a Python API.
 - **AI-ready.** An MCP server lets AI assistants (Claude Desktop, Claude Code, IDE agents) set up, validate, run and inspect models through controlled tools.
@@ -85,6 +86,7 @@ osop run examples/column_buckling_ipopt.json       # buckling-constrained topolo
 osop run examples/lbracket3d_stress.json           # 3D stress-based topology optimization
 osop run examples/beam_frequency_adaptive.json     # adaptive frequency topology optimization
 osop cad examples/bracket_cad.json -o bracket.step # export parametric geometry to STEP
+osop export results/bracket_topology_heaviside     # export an optimized design to STEP and STL
 osop mesh '{"type": "bracket"}' -s 3 -o mesh.png   # mesh a geometry
 osop bench list                                    # list the Benchmark Hub
 osop bench run -o benchmark_results                # run all benchmarks (~40 min)
@@ -98,6 +100,7 @@ Every `osop run` writes a self-contained result folder:
 | `results.json` | results, convergence history, log and provenance (OSOP and library versions, parameters, timings, author) |
 | `results.vtu` | fields for visualisation in ParaView |
 | `*.png` | stress field, optimized design, final mesh |
+| `design.step`, `design.stl` | exported design (with `"export"` in the optimization) |
 
 ### Project file
 
@@ -155,7 +158,7 @@ Tools: `list_capabilities`, `list_examples`, `get_example`, `validate_project`, 
 
 ## Verification (Benchmark Hub)
 
-All 36 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](docs/TECHNICAL_REPORT.md).
+All 37 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](docs/TECHNICAL_REPORT.md).
 
 | Benchmark | Reference | OSOP result |
 |---|---|---|
@@ -193,6 +196,7 @@ All 36 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 | 3D frequency, clamped beam with mid-span mass | uniform beam of the same mass | ω1 × 2.06 |
 | Adaptive frequency / IPOPT stress topology | uniform fine mesh | equal or better objective with 39% / 73% of the DOF |
 | Exact IPOPT Hessian (MBB beam) | finite differences; L-BFGS | error 1.4e-7; 25× slower than L-BFGS on 300 elements (dense Hessian) |
+| Design export to STEP / STL, re-meshed and re-analysed | density design (SIMP cantilevers) | volume kept (1.000 / 0.999); compliance ratio 0.98 (2D, STEP face) and 0.95 (3D, STL with tet10); watertight STL, exact faceted STEP |
 
 ## Repository layout
 
@@ -225,14 +229,14 @@ All 36 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 
 If you use OSOP in your research, please cite it. Citation metadata is provided in [`CITATION.cff`](CITATION.cff); GitHub's **"Cite this repository"** button exports it as APA or BibTeX.
 
-> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (Version 0.8.0) [Computer software].
+> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (Version 0.9.0) [Computer software].
 > https://github.com/D-NguyenKien/OSOP
 
 ```bibtex
 @software{NguyenKien_OSOP_2026,
   author  = {Nguyen Kien, D.},
   title   = {{OSOP - Open Structural Optimization Platform}},
-  version = {0.8.0},
+  version = {0.9.0},
   year    = {2026},
   url     = {https://github.com/D-NguyenKien/OSOP},
   license = {MIT}

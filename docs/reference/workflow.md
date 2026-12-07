@@ -4,6 +4,8 @@
 
 ::: osop.io
 
+::: osop.export
+
 ::: osop.viz
 
 ::: osop.mcp_server

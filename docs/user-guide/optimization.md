@@ -293,6 +293,10 @@ For a stepped cantilever the optimizer reproduces the closed-form fully stressed
 
 ![Portal frame sizing](../benchmarks/frame_sizing.png)
 
+## Exporting the design
+
+Add `"export": true` to any topology optimization to write the design as `design.step` and `design.stl` (and `design_2d.step` in 2D), or run `osop export RESULT_DIR` on a finished run. See [Exporting designs](export.md).
+
 ## Python entry points
 
 ```python
@@ -306,6 +310,7 @@ from osop.opt.frame_sizing import FrameSizingProblem, solve_frame_sizing
 from osop.opt.gradient import NLPOptions, run_nlp_topology, nlp_gradient_check, ipopt_available
 from osop.opt.buckling import BucklingModel, buckling_and_gradient
 from osop.fem.buckling import linear_buckling
+from osop.export import ExportOptions, export_design
 ```
 
 Several load cases: pass a list of `LoadCase` (and optional `weights`) to `TopologyProblem`.

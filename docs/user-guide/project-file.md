@@ -125,6 +125,7 @@ The `thermal` section and each analysis are described in [Heat, dynamics and non
 | `ctol` | 5e-4 | with projection at `beta_max`: converged when the compliance over the last 10 iterations varies by less than this |
 | `passive_solid` / `passive_void` | [] | element set names that stay solid or void |
 | `adaptive` | – | turns on adaptive remeshing (SIMP, frequency objective, and `ipopt` / `slsqp`; not BESO); see [Adaptive mesh refinement](adaptive.md) |
+| `export` | – | `true` or `{formats, iso, smooth, min_part, thickness, mesh_size, splines}`: write the design as STEP / STL (all topology methods); see [Exporting designs](export.md) |
 
 With `"method": "beso"` the keys are:
 
@@ -228,4 +229,5 @@ Results: `objective_value`, `constraints` (value, limit, satisfied), `feasible`,
 | `results.vtu` | mesh with displacement, stress or density (open in ParaView) |
 | `mode_k.vtu` | modal analysis: mode shapes |
 | `buckling_mode_1.png` | buckling analysis (2D): first buckling mode |
+| `design.step`, `design_2d.step`, `design.stl` | topology optimization with `export`: the design as CAD and printable geometry |
 | `von_mises.png`, `design.png`, `final_mesh.png`, `shape.png`, `mode_1.png`, `frame.png` | plots (2D only; which ones depends on the run type) |

@@ -54,6 +54,34 @@ def write_vtu(path: str, mesh: Mesh, point_data: dict | None = None, cell_data: 
     return path
 
 
+def read_vtu(path: str) -> tuple[Mesh, dict, dict]:
+    """Read a VTU file written by :func:`write_vtu` -> (mesh, point_data, cell_data)."""
+    txt = open(path).read()
+
+    def arrays(section):
+        m = re.search(rf"<{section}>(.*?)</{section}>", txt, re.S)
+        out = {}
+        for name, nc, body in re.findall(r'<DataArray type="\w+" Name="([^"]+)" NumberOfComponents="(\d+)" '
+                                         r'format="ascii">(.*?)</DataArray>', m.group(1) if m else "", re.S):
+            a = np.array(body.split(), float)
+            out[name] = a.reshape(-1, int(nc)) if int(nc) > 1 else a
+        return out
+
+    pts = arrays("Points")["Points"]
+    conn = np.array(re.search(r'Name="connectivity" format="ascii">(.*?)</DataArray>', txt, re.S).group(1).split(), int)
+    types = np.array(re.search(r'Name="types" format="ascii">(.*?)</DataArray>', txt, re.S).group(1).split(), int)
+    inv = {v: k for k, v in VTK_CELL.items()}
+    if len(set(types.tolist())) != 1:
+        raise ValueError("mixed cell types are not supported")
+    etype = inv[int(types[0])]
+    from .model import NODES_PER_ELEMENT
+    dim = 3 if etype in ("tet4", "tet10", "hex8", "hex20") else 2
+    if dim == 2 and np.any(np.abs(pts[:, 2]) > 0):
+        dim = 3
+    mesh = Mesh(nodes=pts[:, :dim].copy(), elements=conn.reshape(-1, NODES_PER_ELEMENT[etype]), etype=etype)
+    return mesh, arrays("PointData"), arrays("CellData")
+
+
 class NumpyEncoder(json.JSONEncoder):
     def default(self, o):
         if isinstance(o, np.integer):

@@ -7,5 +7,6 @@
   "boundary_conditions": [{"set": ["bolt1", "bolt2"], "components": [0, 1]}],
   "loads": [{"type": "force", "set": "load", "vector": [0, -1000]}],
   "optimization": {"type": "topology", "volfrac": 0.4, "rmin": 3.0, "max_iter": 400, "passive_solid": ["rings"],
-                   "projection": true, "beta": 1, "beta_max": 32, "beta_interval": 40}
+                   "projection": true, "beta": 1, "beta_max": 32, "beta_interval": 40,
+                   "export": {"formats": ["step", "stl"]}}
 }

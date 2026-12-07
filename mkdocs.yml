@@ -70,6 +70,7 @@ nav:
       - Heat, dynamics and nonlinear analysis: user-guide/physics.md
       - Optimization: user-guide/optimization.md
       - Adaptive mesh refinement: user-guide/adaptive.md
+      - Exporting designs (STEP, STL): user-guide/export.md
       - Command-line interface: user-guide/cli.md
       - Python API: user-guide/python-api.md
   - AI agents (MCP): ai-agents-mcp.md

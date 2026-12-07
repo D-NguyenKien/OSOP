@@ -95,5 +95,8 @@ def test_mcp_rejects_cad_outside_workspace(tmp_path):
                    "boundary_conditions": [{"set": "x", "components": [0]}]}
         res = _payload(await s.call_tool("validate_project", {"project": project}))
         assert not res["valid"] and "workspace" in res["errors"][0]
+        project["geometry"] = {"type": "stl_file", "path": "../../outside.stl"}
+        res = _payload(await s.call_tool("validate_project", {"project": project}))
+        assert not res["valid"] and "workspace" in res["errors"][0]
 
     _session_test(tmp_path, body)

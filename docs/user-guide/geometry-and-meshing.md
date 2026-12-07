@@ -13,6 +13,7 @@ OSOP builds geometry with the Gmsh OpenCASCADE kernel and meshes it with Gmsh. E
 | `bracket3d` | as `bracket`, plus `T`=8 | `bolt1`, `bolt2`, `load` | `domain` |
 | `plate_with_hole_3d` | `W`, `H`, `R`, `T`=1 (quarter plate, cylindrical hole) | `hole`, `left`, `bottom`, `right`, `top`, `front` (z = 0), `back` (z = T) | `domain` |
 | `cad_file` | `path`, `groups` | from `groups` | `domain` |
+| `stl_file` | `path` (closed STL surface, e.g. an exported design), `angle` (optional: split at sharp edges) | – (one surface; with `angle`, patches for `groups`) | `domain` (internal cavities kept) |
 | `l_bracket` | `L` (outer size), `a` (arm width), `pad`=0 (square load pad at the tip of the horizontal arm) | `top`, `right`, `left`, `bottom`, `inner_h`, `inner_v`, `load` (pad > 0) | `domain`; `pad`, `design` (pad > 0) |
 | `l_bracket_3d` | as `l_bracket`, plus `T`=10 (extruded in z) | as `l_bracket`, plus `front` (z = 0), `back` (z = T) | `domain`; `pad`, `design` (pad > 0) |
 | `truss` | `nodes`, `bars`, `node_sets` | from `node_sets` | – |

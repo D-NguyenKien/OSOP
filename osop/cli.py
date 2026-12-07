@@ -72,6 +72,31 @@ def cmd_cad(a):
     print(f"written {a.output}")
 
 
+def cmd_export(a):
+    """Export the density design of a finished topology run (results.vtu) as STEP / STL."""
+    from .export import ExportOptions, export_design
+    from .io import read_vtu
+    src = a.source
+    vtu = os.path.join(src, "results.vtu") if os.path.isdir(src) else src
+    if not os.path.exists(vtu):
+        sys.exit(f"no results.vtu in {src}")
+    mesh, _, cells = read_vtu(vtu)
+    if "density" not in cells:
+        sys.exit(f"{vtu} has no 'density' cell field (not a topology optimization result)")
+    thickness = a.thickness
+    pj = os.path.join(os.path.dirname(vtu), "project.json")
+    if thickness is None and os.path.exists(pj):
+        thickness = float(json.load(open(pj)).get("material", {}).get("thickness", 1.0))
+    iso = a.iso if a.iso == "volume" else float(a.iso)
+    opts = ExportOptions(iso=iso, smooth=a.smooth, min_part=a.min_part, formats=tuple(a.formats))
+    base = a.output or os.path.join(os.path.dirname(vtu), "design")
+    r = export_design(mesh, cells["density"], base, opts, thickness=thickness)
+    for k, f in r.files.items():
+        print(f"written {f}")
+    print(f"volume fraction {r.volume_fraction:.4f} (design {r.design_volume_fraction:.4f}), threshold "
+          f"{r.iso:.3f}, {r.n_parts} part(s), {r.n_holes} hole(s), watertight: {r.watertight}")
+
+
 def cmd_bench(a):
     from .benchmarks import load_all
     reg = load_all()
@@ -134,6 +159,16 @@ def main(argv=None):
     b.add_argument("--quick", action="store_true")
     b.add_argument("-o", "--output")
     b.set_defaults(fn=cmd_bench)
+    e = sub.add_parser("export", help="export a topology design (result folder or results.vtu) to STEP/STL")
+    e.add_argument("source", help="result folder of 'osop run' or a results.vtu file")
+    e.add_argument("-f", "--formats", nargs="+", default=["step", "stl"], choices=["step", "stl"])
+    e.add_argument("--iso", default="volume", help="density threshold (0-1) or 'volume' (default: keep the "
+                                                   "design volume)")
+    e.add_argument("--smooth", type=int, default=10, help="smoothing passes (default 10)")
+    e.add_argument("--min-part", type=float, default=0.01, help="remove pieces smaller than this fraction")
+    e.add_argument("--thickness", type=float, help="2D: extrusion thickness (default: material thickness)")
+    e.add_argument("-o", "--output", help="output path without extension (default: <folder>/design)")
+    e.set_defaults(fn=cmd_export)
     v = sub.add_parser("validate", help="check a project file without solving it")
     v.add_argument("project")
     v.set_defaults(fn=cmd_validate)

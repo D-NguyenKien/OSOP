@@ -19,7 +19,7 @@ CAD  →  Mesh  →  FEM  →  Optimization  →  Adaptive Mesh Refinement  → 
 | **FEM** | Linear static elasticity (2D plane stress/strain, 3D, trusses, plane frames) modal and linear buckling analysis; heat conduction (steady, transient), thermal stress, dynamics (Newmark, harmonic response), hyperelasticity (large deformation) and J2 plasticity; AMG and PETSc solvers for large models; verified against exact solutions and CalculiX |
 | **Optimization** | SIMP topology optimization (OC, Heaviside projection) and BESO with several load cases; stress-based and frequency topology optimization in 2D and 3D; several constraints with IPOPT (optional), including buckling; truss and frame sizing (SLSQP); RBF shape optimization with adjoint gradients |
 | **Adaptive mesh** | ZZ error estimator (SPR for quadratic elements), adaptive FEM with linear or quadratic elements and adaptive topology optimization in 2D and 3D (compliance, frequency, IPOPT with stress constraints) |
-| **Results** | JSON results with provenance, VTU files for ParaView, PNG figures |
+| **Results** | JSON results with provenance, VTU files for ParaView, PNG figures; optimized designs as STEP (CAD) and STL (3D printing) |
 | **Automation** | JSON project files, command-line interface, Python API, MCP server for AI agents |
 
 ## Where to start

@@ -8,6 +8,7 @@ After installation the `osop` command is on your PATH. `osop --help` lists the s
 | `osop validate PROJECT.json` | check a project without solving it; exits with code 1 if it is invalid |
 | `osop mesh SPEC [-s SIZE] [--quad] [-o FILE]` | mesh a geometry spec (a JSON string or file); `FILE` ending in `.vtu` or `.png` |
 | `osop cad SPEC -o part.step` | export a parametric geometry to STEP or BREP |
+| `osop export RESULT_DIR [-f step stl] [--iso V] [--smooth N] [-o BASE]` | export the topology design of a finished run to STEP / STL (see [Exporting designs](export.md)) |
 | `osop bench list` | list the verification benchmarks |
 | `osop bench run [NAMES…] [--quick] [-o DIR]` | run benchmarks and write the JSON and figures |
 | `osop mcp` | start the MCP server for AI agents (see [AI agents](../ai-agents-mcp.md)) |
@@ -20,6 +21,7 @@ osop validate examples/bracket_topology_adaptive.json
 osop run examples/bracket_topology_adaptive.json -o results/adaptive
 osop mesh '{"type": "bracket"}' -s 2 -o bracket.png
 osop cad '{"type": "bracket3d"}' -o bracket.step
+osop export results/adaptive -f stl    # printable STL of the optimized design
 osop bench run fem_patch_test opt_sizing_10bar -o bench
 osop bench run --quick          # all benchmarks, reduced sizes (as in CI)
 ```

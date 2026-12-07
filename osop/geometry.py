@@ -19,6 +19,7 @@ from __future__ import annotations
 import math
 
 import gmsh
+import numpy as np
 
 EPS = 1e-6
 
@@ -303,6 +304,66 @@ def cad_file(spec):
     gmsh.model.occ.synchronize()
     dim = 3 if gmsh.model.getEntities(3) else 2
     return {"boundaries": {}, "regions": {"domain": [t for _, t in gmsh.model.getEntities(dim)]}}
+
+
+@builder("stl_file")
+def stl_file(spec):
+    """Closed triangulated surface (STL, e.g. an exported design) as a 3D domain; the volume
+    mesh keeps the surface triangles. The surface is one boundary entity: select supports and
+    loads by node coordinates (Mesh.nodes_where). With ``angle`` (degrees) it is split into
+    patches at sharper edges, which bounding-box groups can select (slow for large surfaces)."""
+    import os
+    import tempfile
+
+    from .export import _components, mesh_volume, read_stl
+    V, F = read_stl(spec["path"])
+    lab = _components(F, len(V))[F[:, 0]]
+    comps = [F[lab == c] for c in np.unique(lab)]
+    # one STL solid per connected surface: outer boundaries have a positive enclosed volume,
+    # internal cavities (outward-oriented solid) a negative one
+    vols = [mesh_volume(V, f) for f in comps]
+    if all(v < 0 for v in vols):          # inward-oriented file
+        vols = [-v for v in vols]
+    fd, tmp = tempfile.mkstemp(suffix=".stl")
+    with os.fdopen(fd, "w") as fh:
+        for k, f in enumerate(comps):
+            fh.write(f"solid c{k}\n")
+            for a, b, c in f:
+                fh.write("facet normal 0 0 0\nouter loop\n")
+                for p in (V[a], V[b], V[c]):
+                    fh.write(f"vertex {p[0]:.12g} {p[1]:.12g} {p[2]:.12g}\n")
+                fh.write("endloop\nendfacet\n")
+            fh.write(f"endsolid c{k}\n")
+    try:
+        gmsh.merge(tmp)
+    finally:
+        os.remove(tmp)
+    gmsh.model.mesh.removeDuplicateNodes()
+    surfs = [t for _, t in gmsh.model.getEntities(2)]
+    if len(surfs) != len(comps):
+        raise ValueError("could not read the STL surface components")
+    if "angle" in spec:
+        gmsh.model.mesh.classifySurfaces(math.radians(spec["angle"]), True, False, math.pi)
+        gmsh.model.mesh.createGeometry()
+        loops = [gmsh.model.geo.addSurfaceLoop([t for _, t in gmsh.model.getEntities(2)])]
+        vols_out = [gmsh.model.geo.addVolume(loops)]
+    else:
+        lo = [V[np.unique(f)].min(0) for f in comps]
+        hi = [V[np.unique(f)].max(0) for f in comps]
+        outer = [k for k, v in enumerate(vols) if v > 0]
+        holes = {k: [] for k in outer}
+        for k, v in enumerate(vols):
+            if v <= 0:   # cavity: the smallest outer surface whose bounding box contains it
+                cand = [o for o in outer if np.all(lo[o] <= lo[k] + 1e-9) and np.all(hi[o] >= hi[k] - 1e-9)]
+                if cand:
+                    holes[min(cand, key=lambda o: vols[o])].append(k)
+        vols_out = []
+        for o in outer:
+            loops = [gmsh.model.geo.addSurfaceLoop([surfs[o]])] + \
+                    [gmsh.model.geo.addSurfaceLoop([surfs[h]]) for h in holes[o]]
+            vols_out.append(gmsh.model.geo.addVolume(loops))
+    gmsh.model.geo.synchronize()
+    return {"boundaries": {}, "regions": {"domain": vols_out}}
 
 
 def build(spec) -> dict:

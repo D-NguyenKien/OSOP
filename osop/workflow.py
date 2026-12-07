@@ -121,6 +121,36 @@ def _point_masses(spec: list, mesh: Mesh) -> list:
     return out
 
 
+EXPORT_KEYS = ("iso", "smooth", "min_part", "thickness", "formats", "mesh_size", "splines")
+
+
+def _export_options(spec):
+    """optimization.export: true or {iso, smooth, min_part, thickness, formats, mesh_size, splines}."""
+    from .export import ExportOptions
+    if spec is True:
+        return ExportOptions()
+    if not isinstance(spec, dict):
+        raise ValueError("export must be true or an object")
+    unknown = set(spec) - set(EXPORT_KEYS)
+    if unknown:
+        raise ValueError(f"unknown export options {sorted(unknown)}; allowed: {list(EXPORT_KEYS)}")
+    return ExportOptions(**spec)
+
+
+def _export(opt: dict, mesh: Mesh, xphys, outdir: str, material, results: dict, step):
+    """Write design.step / design.stl (and design_2d.step in 2D) when optimization.export is set."""
+    if not opt.get("export"):
+        return
+    from .export import export_design
+    eo = _export_options(opt["export"])
+    step("export design (" + ", ".join(eo.formats) + ")")
+    thick = eo.thickness if eo.thickness is not None else material.thickness
+    r = export_design(mesh, np.asarray(xphys, float), os.path.join(outdir, "design"), eo, thickness=thick)
+    s = r.summary()
+    s["files"] = {k: os.path.basename(v) for k, v in s["files"].items()}
+    results["export"] = s
+
+
 # ----------------------------------------------------------------------------- plane frames
 def build_frame(project: dict):
     """Frame model, loads and supports of a project with geometry type 'frame'."""
@@ -339,7 +369,7 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
                 if "adaptive" in opt:
                     _check_adaptive_topology(opt, errors)
                 unknown = set(opt) - set(NLP_KEYS) - {"type", "method", "volfrac", "passive_solid", "passive_void", "adaptive",
-                                                       "point_masses"}
+                                                       "point_masses", "export"}
                 for k in sorted(unknown):
                     warnings.append(f"option '{k}' is not used by method '{method}'")
             elif objective not in TOPOLOGY_OBJECTIVES:
@@ -378,6 +408,8 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
                     warnings.append("adaptive remeshing estimates the error of the first load case only")
             else:
                 errors.append(f"optimization.method must be one of {TOPOLOGY_METHODS}")
+            if opt.get("export"):
+                _export_options(opt["export"])
         except (TypeError, ValueError) as exc:
             errors.append(f"invalid topology options: {exc}")
     if errors:
@@ -544,6 +576,7 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
                                                                              "design_variable": r.x})
             if fm.dim == 2:
                 viz.save(viz.plot_density(fm, r.xphys, title=title), os.path.join(outdir, "design.png"))
+            _export(opt, fm, r.xphys, outdir, mat, results, step)
             return _finish(project, outdir, summary, results, log, t0, step)
         if objective == "stress":
             from .opt.stress import StressOptions, run_stress_beso
@@ -610,6 +643,7 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
         if fm.dim == 2:
             viz.save(viz.plot_density(fm, r.xphys, title=title), os.path.join(outdir, "design.png"))
             viz.save(viz.plot_mesh(fm, lw=0.1), os.path.join(outdir, "final_mesh.png"))
+        _export(opt, fm, r.xphys, outdir, mat, results, step)
     elif opt["type"] == "shape_rbf":
         from .opt.shape_rbf import HoleShapeProblem, solve_hole_shape
         step("RBF shape optimisation")

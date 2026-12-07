@@ -11,7 +11,7 @@ osop bench run fem_kirsch_plate -o bench_results
 
 Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a provenance record. `summary.json` collects them all. The reference results of the current version are in `docs/benchmarks/`.
 
-## Results (full run, OSOP 0.8.0)
+## Results (full run, OSOP 0.9.0)
 
 | Group | Benchmark | Reference | Pass criterion | Status |
 |---|---|---|---|---|
@@ -51,6 +51,7 @@ Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a
 | AMR | `amr_topology_bracket` | uniform fine-mesh SIMP | compliance within 3%, < 80% of the DOF, volume kept | PASS |
 | AMR | `amr_topology_frequency` | uniform fine-mesh frequency OC | ω1 ≥ 98% of the uniform design with < 80% of its DOF | PASS |
 | AMR | `amr_topology_stress` | uniform fine-mesh IPOPT with stress constraint | both feasible (vM ≤ 60 with 5% tolerance); compliance within 5% with < 85% of the DOF | PASS |
+| CAD | `cad_export_reanalysis` | SIMP cantilever designs (2D quad4, 3D hex8) exported to STEP/STL, re-meshed from the files and re-analysed | STL closed and oriented; exported volume within 1%; 2D STEP face and STL within 1% of the exported area/volume; 3D faceted STEP volume exact; re-analysed compliance within 5% (2D) and 10% (3D) | PASS |
 
 ![MBB](benchmarks/mbb_simp.png)
 ![BESO and Heaviside projection](benchmarks/mbb_beso_heaviside.png)
@@ -74,6 +75,7 @@ Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a
 ![3D frequency beam](benchmarks/frequency_3d.png)
 ![Adaptive frequency](benchmarks/amr_frequency.png)
 ![Adaptive stress-constrained](benchmarks/amr_stress.png)
+![Design export and re-analysis](benchmarks/export_reanalysis.png)
 
 The methods, results and discussion are in the [technical report](TECHNICAL_REPORT.md).
 

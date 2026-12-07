@@ -84,6 +84,13 @@
     "criterion": "two-case design symmetric (max density difference < 1e-6), volume exact, FD error < 1e-5"
   },
   {
+    "name": "cad_export_reanalysis",
+    "group": "CAD",
+    "status": "PASS",
+    "runtime_s": 335.523,
+    "criterion": "STL closed and consistently oriented; exported volume within 1% of the design; files read back: 2D STEP face re-meshed and 2D STL (of the extruded CAD solid) within 1% of the exported area / volume, 3D faceted STEP solid volume exact (< 1e-6, full run); re-analysed compliance within 5% of the design in 2D (quick 10%) and within 10% in 3D (full run; the quick 3D mesh is too coarse, see the documentation)"
+  },
+  {
     "name": "opt_mbb_simp",
     "group": "OPT",
     "status": "PASS",

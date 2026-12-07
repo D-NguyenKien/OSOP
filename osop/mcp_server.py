@@ -9,7 +9,7 @@ Controlled access
 * Every file the server writes goes into a single **workspace** directory
   (``$OSOP_WORKSPACE``, default ``./osop_workspace``).  Run names are sanitised, so a
   client cannot write elsewhere.
-* CAD files (``geometry.type == "cad_file"``) are only read from inside the workspace.
+* CAD and STL files (``geometry.type`` ``cad_file`` / ``stl_file``) are only read from inside the workspace.
 * Problem size is capped by ``$OSOP_MCP_MAX_DOFS`` (default 300 000 DOF) and run time of
   optimisation loops by the iteration limits in the project.
 * Tools never execute arbitrary code: they only build, mesh, solve and optimise models.
@@ -67,7 +67,7 @@ def _run_dir(run_name: str) -> str:
 
 def _check_cad_path(project: dict) -> None:
     g = project.get("geometry", {})
-    if g.get("type") == "cad_file":
+    if g.get("type") in ("cad_file", "stl_file"):
         root = workspace()
         path = os.path.abspath(os.path.join(root, g.get("path", "")))
         if os.path.commonpath([root, path]) != root:
@@ -144,6 +144,9 @@ def list_capabilities() -> dict:
                              "boundaries": ["top", "right", "left", "bottom", "inner_h", "inner_v", "front",
                                             "back", "load (pad > 0)"],
                              "regions": ["domain", "pad, design (pad > 0)"]},
+            "stl_file": {"params": {"path": "closed STL surface inside the workspace (e.g. an exported design)",
+                                    "angle": "optional: split at sharper edges (degrees) for bbox groups"},
+                         "boundaries": "one surface (patches with 'angle')", "regions": ["domain"]},
             "truss": {"params": {"nodes": "[[x,y],...]", "bars": "[[i,j],...]", "node_sets": "{name: [i,...]}"}},
             "frame": {"params": {"nodes": "[[x,y],...]", "members": "[[i,j],...]", "node_sets": "{name: [i,...]}",
                                  "section": "{kind: rectangle (with width b, size = height) | circle "
@@ -209,7 +212,9 @@ def list_capabilities() -> dict:
                         "minimum compliance with a hard von Mises limit, or buckling load factors >= limit for "
                         "the first load case); keys rmin, projection, beta_max, outer, inner_iter, move, n_modes, "
                         "hessian ('lbfgs' default | 'exact': ipopt, compliance/volume only, slow on large meshes), "
-                        "adaptive",
+                        "adaptive. Any topology method: 'export': true or {formats [step, stl], iso (number or "
+                        "'volume'), smooth, min_part, thickness} writes design.step / design.stl (and "
+                        "design_2d.step in 2D) to the run folder; results.export lists them",
             "shape_rbf": "RBF morphing of a hole boundary at constant area; keys hole, n_ctrl, max_iter, "
                          "gradient ('adjoint' default, or 'fd')",
             "sizing": "minimum-weight truss sizing; keys stress_limit, disp_limit, A_min, A_max",
