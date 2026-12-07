@@ -12,6 +12,7 @@ All notable changes to OSOP are listed here. Author: D. Nguyen Kien.
 - Project option `optimization.export` (`true` or `{formats, iso, smooth, min_part, thickness, mesh_size, splines}`) and the command `osop export RESULT_DIR`, which exports a finished run.
 - Geometry type `stl_file`: meshes a closed STL surface, for example an exported design, keeping internal cavities.
 - `osop.io.read_vtu` reads the VTU files written by OSOP.
+- The examples `bracket_topology_heaviside`, `bracket_topology_adaptive` and `lbracket3d_stress` export their designs; `examples/make_export_figure.py` draws the export from an adaptive mesh.
 - Benchmark `cad_export_reanalysis`: exported cantilevers (2D and 3D) are meshed again from the STEP/STL files and re-analysed (exported volume 1.000 / 0.999 of the design, compliance ratio 0.98 in 2D and 0.95 in 3D). Twelve tests in `tests/test_export.py`.
 
 ### Changed

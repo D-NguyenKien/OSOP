@@ -9,6 +9,7 @@
   "optimization": {
     "type": "topology", "volfrac": 0.4, "penal": 3.0, "rmin": 3.0, "max_iter": 150,
     "passive_solid": ["rings"],
-    "adaptive": {"cycles": 3, "iters_per_cycle": 25, "final_iters": 150, "h_min": 0.75, "h_max": 4.0}
+    "adaptive": {"cycles": 3, "iters_per_cycle": 25, "final_iters": 150, "h_min": 0.75, "h_max": 4.0},
+    "export": {"formats": ["step", "stl"]}
   }
 }

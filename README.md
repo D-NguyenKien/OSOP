@@ -68,7 +68,7 @@ osop about                                         # author and copyright notice
 osop validate examples/bracket_fem.json            # check a project without solving it
 osop run examples/bracket_fem.json                 # 2D FEM analysis of an automotive bracket
 osop run examples/bracket3d_fem.json               # 3D FEM analysis (tet4)
-osop run examples/bracket_topology_adaptive.json   # adaptive topology optimization (~45 s)
+osop run examples/bracket_topology_adaptive.json   # adaptive topology optimization + STEP/STL (~50 s)
 osop run examples/bracket_topology_heaviside.json      # SIMP + Heaviside projection: crisp 0/1 design
 osop run examples/bracket_topology_beso.json           # BESO: solid/void design
 osop run examples/bracket3d_quadratic.json        # 3D analysis with quadratic tetrahedra (tet10)
@@ -114,7 +114,8 @@ Every `osop run` writes a self-contained result folder:
   "loads": [{"type": "force", "set": "load", "vector": [0, -1000]}],
   "optimization": {
     "type": "topology", "volfrac": 0.4, "rmin": 3.0, "passive_solid": ["rings"],
-    "adaptive": {"cycles": 3, "iters_per_cycle": 25, "final_iters": 150, "h_min": 0.75, "h_max": 4.0}
+    "adaptive": {"cycles": 3, "iters_per_cycle": 25, "final_iters": 150, "h_min": 0.75, "h_max": 4.0},
+    "export": {"formats": ["step", "stl"]}
   }
 }
 ```

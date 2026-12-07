@@ -52,7 +52,8 @@ A fine mesh everywhere is expensive, but fine elements are only needed along the
 "optimization": {
   "type": "topology", "volfrac": 0.4, "penal": 3.0, "rmin": 3.0, "max_iter": 150,
   "passive_solid": ["rings"],
-  "adaptive": {"cycles": 3, "iters_per_cycle": 25, "final_iters": 150, "h_min": 0.75, "h_max": 4.0}
+  "adaptive": {"cycles": 3, "iters_per_cycle": 25, "final_iters": 150, "h_min": 0.75, "h_max": 4.0},
+  "export": {"formats": ["step", "stl"]}
 }
 ```
 
@@ -67,6 +68,8 @@ osop run examples/bracket_topology_adaptive.json -o results/bracket_adaptive
 ```
 
 ![adaptive vs uniform](../benchmarks/amr_bracket.png)
+
+The `export` key writes the final design as `design.step`, `design_2d.step` and `design.stl` for CAD and 3D printing; see [Exporting designs](../user-guide/export.md).
 
 On this problem, the adaptive run reaches the same compliance as a uniform mesh of the finest size (within 0.06%). It uses 60% of the DOF and runs 2.8× faster. The [adaptive refinement guide](../user-guide/adaptive.md) explains the method.
 

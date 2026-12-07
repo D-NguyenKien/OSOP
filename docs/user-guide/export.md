@@ -65,6 +65,18 @@ print(r.files, r.volume_fraction, r.watertight)
     - 2D: iso-line runs become cubic B-splines; runs on the domain boundary stay straight lines. OpenCASCADE (through Gmsh) builds planar faces with holes and extrudes them.
     - 3D: the STEP file is written directly as a faceted B-rep (`FACETED_BREP` of planar faces), and the STL as binary STL.
 
+## Adaptive meshes
+
+Export works on any mesh the optimization ends with, also the adaptive triangle meshes of `adaptive` runs. The example `examples/bracket_topology_adaptive.json` exports its design (about a minute in total):
+
+```bash
+osop run examples/bracket_topology_adaptive.json -o results/bracket_adaptive
+```
+
+![Export from an adaptive mesh](../figures/export_adaptive.png)
+
+The adaptive mesh is fine along the material boundary, where the contour is extracted, so the exported edges are smooth although the mesh is coarse in the void. The figure is produced by `python examples/make_export_figure.py`.
+
 ## Accuracy
 
 The `cad_export_reanalysis` benchmark exports SIMP cantilevers and analyses the exported files again with a new mesh, using the same supports and load:

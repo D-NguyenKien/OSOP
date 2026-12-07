@@ -37,7 +37,7 @@ Other ready-made projects are in `examples/`:
 | `bracket_fem.json` | 2D static analysis |
 | `bracket3d_fem.json` | 3D static analysis (tetrahedra) |
 | `bracket_topology_uniform.json` | topology optimization on a fixed mesh |
-| `bracket_topology_adaptive.json` | topology optimization with adaptive mesh refinement |
+| `bracket_topology_adaptive.json` | topology optimization with adaptive mesh refinement, design exported to STEP/STL |
 | `hole_shape_rbf.json` | RBF shape optimization of a hole |
 | `truss10_sizing.json` | minimum-weight sizing of a 10-bar truss |
 
