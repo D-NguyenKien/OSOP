@@ -1,0 +1,123 @@
+{
+  "metrics": {
+    "mbb_oc": {
+      "objective": 210.93725443250344,
+      "feasible": true,
+      "iterations": 190,
+      "runtime_s": 2.6683147809999355
+    },
+    "frequency_oc": {
+      "objective": 665.1759598668402,
+      "feasible": true,
+      "iterations": 300,
+      "runtime_s": 8.577056224000444
+    },
+    "mbb_mma": {
+      "objective": 211.20429451211922,
+      "feasible": true,
+      "iterations": 98,
+      "runtime_s": 1.1314045889994304,
+      "worse_than_ipopt": 0.008694124824774718
+    },
+    "mbb_gcmma": {
+      "objective": 210.7927625551275,
+      "feasible": true,
+      "iterations": 99,
+      "runtime_s": 1.6017566680002346,
+      "worse_than_ipopt": 0.006728682464077984
+    },
+    "mbb_ipopt": {
+      "objective": 209.38388488067042,
+      "feasible": true,
+      "iterations": 163,
+      "runtime_s": 3.167065988000104
+    },
+    "stress_c_mma": {
+      "objective": 26.296061624945175,
+      "feasible": true,
+      "iterations": 573,
+      "runtime_s": 27.65344258999994,
+      "worse_than_ipopt": -1.2873384668488086e-05
+    },
+    "stress_c_gcmma": {
+      "objective": 26.296109895391385,
+      "feasible": true,
+      "iterations": 600,
+      "runtime_s": 42.18835322199993,
+      "worse_than_ipopt": -1.1037755231146917e-05
+    },
+    "stress_c_ipopt": {
+      "objective": 26.296400148619686,
+      "feasible": true,
+      "iterations": 477,
+      "runtime_s": 41.47159180900053
+    },
+    "stress_v_mma": {
+      "objective": 0.39566235960546764,
+      "feasible": true,
+      "iterations": 480,
+      "runtime_s": 24.774655815999722,
+      "worse_than_ipopt": 0.000742165090516167
+    },
+    "stress_v_gcmma": {
+      "objective": 0.39269834317195695,
+      "feasible": true,
+      "iterations": 480,
+      "runtime_s": 47.84169196200037,
+      "worse_than_ipopt": -0.006754671924743771
+    },
+    "stress_v_ipopt": {
+      "objective": 0.39536893058731104,
+      "feasible": true,
+      "iterations": 488,
+      "runtime_s": 26.138940434000688
+    },
+    "frequency_mma": {
+      "objective": 713.9578879022503,
+      "feasible": true,
+      "iterations": 600,
+      "runtime_s": 64.71616651800014,
+      "worse_than_ipopt": -0.006441834778925792
+    },
+    "frequency_gcmma": {
+      "objective": 703.8220825557511,
+      "feasible": true,
+      "iterations": 177,
+      "runtime_s": 40.4698316289996,
+      "worse_than_ipopt": 0.007866486049169286
+    },
+    "frequency_ipopt": {
+      "objective": 709.3586891492731,
+      "feasible": true,
+      "iterations": 611,
+      "runtime_s": 21.573791752000034
+    }
+  },
+  "figures": [
+    "docs/benchmarks/mma_comparison.png",
+    "docs/benchmarks/mma_runtime.png"
+  ],
+  "passed": true,
+  "criterion": "MMA and GCMMA feasible on every problem and at most 3% worse than IPOPT (without IPOPT: SIMP-OC where it applies)",
+  "name": "opt_mma_comparison",
+  "group": "OPT",
+  "description": "MMA and GCMMA against IPOPT (and SIMP-OC where it applies) on four topology problems: MBB beam minimum compliance; L-bracket minimum compliance with V <= 0.5 and max von Mises <= 60; L-bracket minimum volume with max von Mises <= 60; clamped beam maximum fundamental frequency (bound formulation, V = 0.5). Objective, feasibility, iterations and run time; IPOPT columns are skipped without cyipopt.",
+  "runtime_s": 354.457,
+  "provenance": {
+    "osop_version": "0.11.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-07T06:45:14",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "dec4d7c"
+  }
+}

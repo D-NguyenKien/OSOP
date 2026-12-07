@@ -11,7 +11,7 @@ osop bench run fem_kirsch_plate -o bench_results
 
 Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a provenance record. `summary.json` collects them all. The reference results of the current version are in `docs/benchmarks/`.
 
-## Results (full run, OSOP 0.10.0)
+## Results (full run, OSOP 0.11.0)
 
 | Group | Benchmark | Reference | Pass criterion | Status |
 |---|---|---|---|---|
@@ -44,6 +44,8 @@ Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a
 | OPT | `opt_ipopt_buckling_column` | minimum-compliance column (IPOPT) | lowest buckling load factor ≥ 2λ1 of the unconstrained design, V ≤ 0.25; FD error < 1e-4 | PASS |
 | OPT | `opt_stress_lbracket_3d` | minimum-compliance BESO design of the 3D L-bracket | peak von Mises −15% or more with < 10% more compliance; 3D FD error < 1e-4 | PASS |
 | OPT | `opt_frequency_3d` | uniform 3D clamped beam of the same mass | ω1 gain > 1.5; every cross-section keeps solid material; volume 0.5; FD error < 1e-4 | PASS |
+| OPT | `opt_mma_svanberg` | Svanberg's five-segment cantilever (analytic optimum) and toy problem (SciPy SLSQP) | MMA and GCMMA x within 1e-5; converged | PASS |
+| OPT | `opt_mma_comparison` | IPOPT (and SIMP-OC) on MBB, stress L-bracket (min c and min V) and frequency beam | MMA and GCMMA feasible on all four and at most 3% worse than IPOPT | PASS |
 | OPT | `opt_ipopt_exact_hessian` | finite differences of the gradient; L-BFGS run | Hessian error < 1e-5; exact-Hessian compliance within 5% of L-BFGS (no speed criterion) | PASS |
 | AMR | `amr_kirsch` | exact Kirsch field | uniform needs > 2× DOF; effectivity in [0.8, 1.25] | PASS |
 | AMR | `amr_kirsch_3d` | exact plane-strain Kirsch field in a thick plate (tet4) | uniform needs > 2× DOF; effectivity in [0.7, 1.3] | PASS |
@@ -70,6 +72,8 @@ Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a
 ![IPOPT, MBB](benchmarks/ipopt_mbb.png)
 ![IPOPT, stress constraints](benchmarks/ipopt_stress_lbracket.png)
 ![IPOPT, frequency](benchmarks/ipopt_frequency_beam.png)
+![MMA, GCMMA, IPOPT and OC](benchmarks/mma_comparison.png)
+![Run times](benchmarks/mma_runtime.png)
 ![Buckling-constrained column](benchmarks/buckling_column.png)
 ![3D stress-based L-bracket](benchmarks/stress_lbracket_3d.png)
 ![3D frequency beam](benchmarks/frequency_3d.png)

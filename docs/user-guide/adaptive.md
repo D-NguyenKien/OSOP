@@ -79,7 +79,7 @@ Options, given as a dict (`mesh.h` is then the starting size):
 |---|---|---|
 | `h0` | h | size of the first mesh (default mode: 2h) |
 | `cycles` | 3 | remeshing cycles |
-| `method` | from the project | `simp` (OC), `frequency` (OC, frequency objective) or `nlp` (IPOPT/SLSQP); set automatically from `optimization` |
+| `method` | from the project | `simp` (OC), `frequency` (OC, frequency objective) or `nlp` (MMA/GCMMA/IPOPT/SLSQP); set automatically from `optimization` |
 | `iters_per_cycle` | 25 | iterations between remeshes (for `nlp`: outer loops if ≤ 10, otherwise 3) |
 | `final_iters` | 150 | iterations on the final mesh |
 | `h_min`, `h_max` | h/4, h | size limits (default mode without a dict: h/2, 4h) |
@@ -130,6 +130,6 @@ Benchmark `amr_topology_bracket`: compliance within 0.06% of a uniform design at
 
 ![3D stress-constrained L-bracket](../figures/lbracket3d_stress_ipopt.png)
 
-Both designs meet the constraints, but here the adaptive mesh brings no gain: the design is no stiffer and the run takes twice as long, because every IPOPT stage restarts its continuation. With deeper refinement (two cycles, h_min = 2, 20 000 DOF) IPOPT stopped with a failed restoration phase on the final mesh, also when started from a uniform design, while the uniform 4743-DOF mesh converges. Stress-constrained IPOPT on strongly graded tetrahedral meshes is an open problem; use one cycle, or a uniform mesh, for 3D stress constraints.
+Both designs meet the constraints, but here the adaptive mesh brings no gain: the design is no stiffer and the run takes twice as long, because every IPOPT stage restarts its continuation. With deeper refinement (three cycles, h_min = 2, 20 000 DOF) IPOPT stops with a failed restoration phase on the fine meshes. Since 0.11.0 it then falls back to MMA (`"fallback": "mma"`, the default), and the run ends with a feasible design (c = 2.485, max vM 8.29 within the 5% tolerance); without the fallback the result was infeasible (V = 0.52, vM 9.47). `"method": "mma"` from the start gives c = 2.467. Both take about 40 minutes and are no better than the uniform mesh of size 4 (c = 2.354 in 2 minutes): for 3D stress constraints use one cycle or a uniform mesh.
 
 BESO does not support adaptive refinement; BESO runs use a uniform mesh.

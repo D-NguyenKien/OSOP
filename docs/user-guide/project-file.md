@@ -117,14 +117,14 @@ The `thermal` section and each analysis are described in [Heat, dynamics and non
 | `tol` | 0.01 | convergence tolerance (maximum density change) |
 | `filter` | `"density"` | `"density"` or `"sensitivity"` |
 | `objective` | `"compliance"` | `"compliance"`, `"stress"` (BESO, keys below) or `"frequency"` (SIMP, keys below) |
-| `method` | `"simp"` | `"simp"` (SIMP with Optimality Criteria), `"beso"` (soft-kill BESO, keys below; `"beso"` for the stress objective), or `"ipopt"` / `"slsqp"` (gradient-based with several constraints, keys below) |
+| `method` | `"simp"`; `"mma"` with `constraints` or a volume / buckling objective | `"simp"` (SIMP with Optimality Criteria), `"beso"` (soft-kill BESO, keys below; `"beso"` for the stress objective), or `"mma"` / `"gcmma"` / `"ipopt"` / `"slsqp"` (gradient-based with several constraints, keys below) |
 | `projection` | false | Heaviside projection of the filtered densities, for crisp 0/1 designs (needs `filter: "density"`) |
 | `beta`, `beta_max` | 1, 32 | initial and final projection sharpness |
 | `beta_interval` | 40 | iterations between doublings of `beta` (continuation) |
 | `eta` | 0.5 | projection threshold |
 | `ctol` | 5e-4 | with projection at `beta_max`: converged when the compliance over the last 10 iterations varies by less than this |
 | `passive_solid` / `passive_void` | [] | element set names that stay solid or void |
-| `adaptive` | on | **adaptive mesh, on by default** (SIMP, frequency objective, `ipopt` / `slsqp`; triangles / tetrahedra). `false`: uniform mesh; `true` or `{cycles, iters_per_cycle, final_iters, h_min, h_max, ...}`: required / with options. BESO, `mesh.quad` and `mesh.order: 2` always use a uniform mesh. See [Adaptive mesh refinement](adaptive.md#adaptive-topology-optimization) |
+| `adaptive` | on | **adaptive mesh, on by default** (SIMP, frequency objective, `mma` / `gcmma` / `ipopt` / `slsqp`; triangles / tetrahedra). `false`: uniform mesh; `true` or `{cycles, iters_per_cycle, final_iters, h_min, h_max, ...}`: required / with options. BESO, `mesh.quad` and `mesh.order: 2` always use a uniform mesh. See [Adaptive mesh refinement](adaptive.md#adaptive-topology-optimization) |
 | `export` | – | `true` or `{formats, iso, smooth, min_part, thickness, mesh_size, splines}`: write the design as STEP / STL (all topology methods); see [Exporting designs](export.md) |
 
 With `"method": "beso"` the keys are:
@@ -166,7 +166,7 @@ With `"objective": "frequency"` (SIMP, maximum fundamental eigenfrequency):
 | `point_masses` | [] | non-structural masses `{"set": NAME, "mass": m}` (shared by the nodes of the set) or `{"at": [x, y], "mass": m}` (nearest node) |
 | `passive_solid` / `passive_void` | [] | element set names |
 
-With `"method": "ipopt"` or `"slsqp"`:
+With `"method": "mma"`, `"gcmma"`, `"ipopt"` or `"slsqp"`:
 
 | Key | Default | Description |
 |---|---|---|
@@ -179,10 +179,11 @@ With `"method": "ipopt"` or `"slsqp"`:
 | `n_modes` | 4 | eigenvalues (load factors) used by frequency and buckling responses |
 | `outer`, `inner_iter` | 5, 100 (volume objective: 8, 60; frequency: 20, 30) | outer loops and optimizer iterations per loop |
 | `move` | none (volume objective: 0.2; frequency: 0.1) | move limit on the densities per outer loop |
-| `tol`, `outer_tol` | 1e-5, 1e-3 | optimizer tolerance; mean density change between outer loops for convergence |
+| `tol`, `outer_tol` | 1e-5, 1e-3 | optimizer tolerance (IPOPT, SLSQP; an MMA loop ends when no density changes by more than 1e-3); mean density change between outer loops for convergence |
 | `scale` | 1 | extra factor on the automatically scaled functions |
 | `x0` | volume limit, else 0.5 | initial uniform density |
 | `hessian` | `"lbfgs"` | `"lbfgs"` (limited-memory quasi-Newton) or `"exact"` (IPOPT only; compliance and volume responses only; dense, slow on large meshes) |
+| `fallback` | `"mma"` | IPOPT only: `"mma"`, `"gcmma"` or `null`. If IPOPT fails in an outer loop (restoration failure, error), the loop is repeated with this method, which also runs the remaining loops; `null` stops with the error instead |
 | `adaptive` | on | adaptive remeshing between optimizer runs, as for SIMP (`false` for a uniform mesh) |
 | `passive_solid` / `passive_void`, `point_masses` | | as above |
 

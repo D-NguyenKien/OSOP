@@ -1,0 +1,46 @@
+{
+  "metrics": {
+    "cantilever_f_exact": 1.3399563605990743,
+    "toy_f_slsqp": 8.770245902791888,
+    "mma_cantilever_f": 1.3399563605990688,
+    "mma_cantilever_x_error": 2.736071813558283e-08,
+    "mma_cantilever_iterations": 11,
+    "mma_cantilever_evaluations": 12,
+    "mma_toy_f": 8.770245901463891,
+    "mma_toy_x_error": 6.320336476406396e-09,
+    "mma_toy_iterations": 13,
+    "mma_toy_evaluations": 14,
+    "gcmma_cantilever_f": 1.3399563605979854,
+    "gcmma_cantilever_x_error": 6.331899744527192e-07,
+    "gcmma_cantilever_iterations": 15,
+    "gcmma_cantilever_evaluations": 50,
+    "gcmma_toy_f": 8.77024590793907,
+    "gcmma_toy_x_error": 6.340471037091788e-09,
+    "gcmma_toy_iterations": 14,
+    "gcmma_toy_evaluations": 34
+  },
+  "figures": [],
+  "passed": true,
+  "criterion": "cantilever: x within 1e-5 (relative) of the analytic optimum; toy problem: x within 1e-5 of SLSQP; both converged, for MMA and GCMMA",
+  "name": "opt_mma_svanberg",
+  "group": "OPT",
+  "description": "MMA and GCMMA on test problems of Svanberg: the five-segment cantilever (minimum weight with a deflection constraint, analytic optimum x_j ~ C_j^(1/4)) and the toy problem with two nonconvex constraints (against SciPy SLSQP).",
+  "runtime_s": 0.074,
+  "provenance": {
+    "osop_version": "0.11.0",
+    "software_author": "D. Nguyen Kien",
+    "copyright": "Copyright (c) 2026 D. Nguyen Kien",
+    "license": "MIT",
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "gmsh": "4.15.2",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "timestamp": "2026-12-07T06:39:19",
+    "params": {
+      "seed": 0,
+      "level": "full"
+    },
+    "git_commit": "dec4d7c"
+  }
+}

@@ -16,4 +16,6 @@
 
 ::: osop.opt.gradient
 
+::: osop.opt.mma
+
 ::: osop.opt.buckling

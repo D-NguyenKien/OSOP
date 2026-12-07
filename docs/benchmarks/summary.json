@@ -168,6 +168,20 @@
     "criterion": "IPOPT omega1 at least 95% of SIMP-OC on the same mesh; volume 0.5; NLP gradient FD error < 1e-4"
   },
   {
+    "name": "opt_mma_svanberg",
+    "group": "OPT",
+    "status": "PASS",
+    "runtime_s": 0.074,
+    "criterion": "cantilever: x within 1e-5 (relative) of the analytic optimum; toy problem: x within 1e-5 of SLSQP; both converged, for MMA and GCMMA"
+  },
+  {
+    "name": "opt_mma_comparison",
+    "group": "OPT",
+    "status": "PASS",
+    "runtime_s": 354.457,
+    "criterion": "MMA and GCMMA feasible on every problem and at most 3% worse than IPOPT (without IPOPT: SIMP-OC where it applies)"
+  },
+  {
     "name": "fem_buckling_euler",
     "group": "FEM",
     "status": "PASS",

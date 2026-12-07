@@ -243,12 +243,12 @@ BESO_KEYS = ("volfrac", "er", "ar_max", "rmin", "penal", "xmin", "tau", "max_ite
 STRESS_KEYS = BESO_KEYS + ("pnorm", "q", "stress_weight", "jump_tol")
 FREQUENCY_KEYS = ("volfrac", "penal", "rmin", "move", "eta_oc", "max_iter", "tol", "ftol", "n_modes",
                   "mode_tol", "projection", "beta", "beta_max", "beta_interval", "eta", "aggregate", "drop_tol")
-TOPOLOGY_METHODS = ("simp", "beso", "ipopt", "slsqp")
-NLP_METHODS = ("ipopt", "slsqp")
+TOPOLOGY_METHODS = ("simp", "beso", "ipopt", "mma", "gcmma", "slsqp")
+NLP_METHODS = ("ipopt", "mma", "gcmma", "slsqp")
 TOPOLOGY_OBJECTIVES = ("compliance", "stress", "frequency")
 NLP_OBJECTIVES = ("compliance", "volume", "stress", "frequency", "buckling")
 NLP_KEYS = ("objective", "constraints", "penal", "rmin", "projection", "beta", "beta_max", "eta", "pnorm", "q",
-            "n_modes", "outer", "inner_iter", "tol", "outer_tol", "scale", "x0", "move", "hessian")
+            "n_modes", "outer", "inner_iter", "tol", "outer_tol", "scale", "x0", "move", "hessian", "fallback")
 ANALYSIS_TYPES = ("static", "modal", "heat", "transient_heat", "thermal_stress", "dynamic", "harmonic",
                   "nonlinear", "buckling")
 
@@ -299,7 +299,7 @@ def adaptive_setting(project: dict) -> dict:
     objective, method = _topology_kind(opt)
     why = None
     if method == "beso":
-        why = "BESO (also used for the stress objective) runs on a fixed mesh; use 'simp' or 'ipopt' for an adaptive mesh"
+        why = "BESO (also used for the stress objective) runs on a fixed mesh; use 'simp', 'mma' or 'ipopt' for an adaptive mesh"
     elif ms.get("quad"):
         why = "quadrilateral / hexahedral meshes are not adapted (mesh.quad); use triangles / tetrahedra"
     elif ms.get("order", 1) != 1:
@@ -331,10 +331,14 @@ def _adaptive_kw(a: dict) -> dict:
 
 
 def _topology_kind(opt: dict) -> tuple[str, str]:
-    """(objective, method) of a topology optimization; stress uses BESO, frequency SIMP,
-    unless a gradient-based method (ipopt, slsqp) is chosen."""
+    """(objective, method) of a topology optimization. Default method: MMA when the problem
+    has a list of constraints or the objective is volume or buckling (these need a general
+    nonlinear programming method); otherwise SIMP-OC, and BESO for the stress objective."""
     obj = opt.get("objective", "compliance")
-    default = {"stress": "beso"}.get(obj, "simp")
+    if opt.get("constraints") or obj in ("volume", "buckling"):
+        default = "mma"
+    else:
+        default = {"stress": "beso"}.get(obj, "simp")
     return obj, opt.get("method", default)
 
 
@@ -414,7 +418,7 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
                 kinds = {no.objective} | {c["type"] for c in no.constraints}
                 if method == "ipopt" and not ipopt_available():
                     errors.append("method 'ipopt' needs IPOPT: install the Ipopt library and 'pip install cyipopt' "
-                                  "(see the documentation), or use method 'slsqp' for small problems")
+                                  "(see the documentation), or use method 'mma' (no extra dependency)")
                 if "frequency" in kinds and float(project.get("material", {}).get("rho", 0.0)) <= 0:
                     errors.append("frequency responses need a positive material density rho")
                 if "frequency" in kinds and project.get("load_cases"):
@@ -437,7 +441,7 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
                     errors.append("the stress objective is solved by BESO: use method 'beso'")
                 StressOptions(**{k: opt[k] for k in STRESS_KEYS if k in opt})
                 if opt.get("adaptive"):
-                    errors.append("adaptive remeshing is not available with BESO: use method 'ipopt' for "
+                    errors.append("adaptive remeshing is not available with BESO: use method 'mma' or 'ipopt' for "
                                   "stress problems with adaptive refinement, or \"adaptive\": false")
             elif objective == "frequency":
                 from .opt.frequency import FrequencyOptions
@@ -454,7 +458,7 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
                 from .opt.beso import BESOOptions
                 BESOOptions(**{k: opt[k] for k in BESO_KEYS if k in opt})
                 if opt.get("adaptive"):
-                    errors.append("adaptive remeshing is not available with BESO (use 'simp' or 'ipopt', "
+                    errors.append("adaptive remeshing is not available with BESO (use 'simp', 'mma' or 'ipopt', "
                                   "or \"adaptive\": false)")
                 for k in ("projection", "filter", "move", "beta", "beta_max", "beta_interval", "eta"):
                     if k in opt:

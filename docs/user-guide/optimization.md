@@ -7,13 +7,13 @@ OSOP has four structural optimization methods. They share the same FEM core and 
 | **Topology** (`topology`) | element densities | minimum (weighted) compliance / volume fraction | SIMP + density filter (+ Heaviside projection) with Optimality Criteria, or BESO (soft-kill) |
 | **Topology, stress** (`objective: stress`) | element densities | weighted compliance + p-norm von Mises / volume fraction | BESO with adjoint stress sensitivities |
 | **Topology, frequency** (`objective: frequency`) | element densities | maximum fundamental eigenfrequency / volume fraction | SIMP + damped OC, repeated-eigenvalue aware |
-| **Topology, gradient-based** (`method: ipopt` or `slsqp`) | element densities | compliance, volume, stress or frequency / any combination of volume, compliance, stress and frequency constraints | SIMP + IPOPT (interior point) or SLSQP, adjoint sensitivities |
+| **Topology, gradient-based** (`method: mma`, `gcmma`, `ipopt` or `slsqp`) | element densities | compliance, volume, stress, frequency or buckling / any combination of volume, compliance, stress, frequency and buckling constraints | SIMP + MMA / GCMMA (built in), IPOPT (interior point) or SLSQP, adjoint sensitivities |
 | **Shape** (`shape_rbf`) | radial offsets of control points on a boundary | minimum p-norm of von Mises stress / constant area | RBF mesh morphing + SLSQP with adjoint gradients |
 | **Truss sizing** (`sizing`) | bar cross-section areas | minimum weight / stress and displacement limits | SLSQP with analytic sensitivities |
 | **Frame sizing** (`frame_sizing`) | member section sizes | minimum weight / stress and displacement limits | SLSQP with analytic sensitivities |
 
 !!! tip "Adaptive mesh: on by default"
-    Topology optimization runs on an **adaptive mesh by default** (SIMP, frequency objective, IPOPT/SLSQP, on triangles and tetrahedra): fine along the design boundary, coarse in the void. Set `"adaptive": false` in `optimization`, or run `osop run project.json --no-adaptive`, for a uniform mesh. BESO and quadrilateral / hexahedral or quadratic meshes always use a uniform mesh. See [Adaptive topology optimization](adaptive.md#adaptive-topology-optimization).
+    Topology optimization runs on an **adaptive mesh by default** (SIMP, frequency objective, MMA/GCMMA/IPOPT/SLSQP, on triangles and tetrahedra): fine along the design boundary, coarse in the void. Set `"adaptive": false` in `optimization`, or run `osop run project.json --no-adaptive`, for a uniform mesh. BESO and quadrilateral / hexahedral or quadratic meshes always use a uniform mesh. See [Adaptive topology optimization](adaptive.md#adaptive-topology-optimization).
 
 ## Topology optimization (SIMP)
 
@@ -155,15 +155,22 @@ For the clamped–clamped beam (80 × 10 elements) the fundamental frequency ris
     - **Without a non-structural mass**, the optimizer can return a disconnected design. Removing a whole section lowers the mass as much as the stiffness, so with the Du–Olhoff interpolation ω1 can still rise. This happened in 3D and in the adaptive 2D runs. A point mass that the structure must carry (a motor, a payload) prevents it; check the design for connectivity.
     - The final design depends on rounding in the linear-algebra library (BLAS): the same input can give somewhat different designs on different CPUs.
 
-## Gradient-based topology optimization (IPOPT)
+## Gradient-based topology optimization (MMA, IPOPT)
 
-Optimality Criteria and BESO handle one volume constraint. With `"method": "ipopt"` the SIMP problem
+Optimality Criteria and BESO handle one volume constraint. With `"method": "mma"` (the default as soon as the project lists `constraints`), `"gcmma"`, `"ipopt"` or `"slsqp"` the SIMP problem
 
 $$
 \min_x f(x) \quad \text{s.t.} \quad g_j(x) \le 0, \quad 0 \le x_e \le 1
 $$
 
-is solved by [IPOPT](https://github.com/coin-or/Ipopt), an open-source interior-point optimizer (with a limited-memory quasi-Newton Hessian), so any objective can be combined with several constraints. IPOPT is an optional dependency, see [Installation](../installation.md#ipopt-optional). `"method": "slsqp"` uses SciPy's SLSQP instead, which is only practical for small meshes (dense matrices).
+is solved by a general nonlinear programming method, so any objective can be combined with several constraints:
+
+| `method` | Optimizer | Notes |
+|---|---|---|
+| `"mma"` | Method of Moving Asymptotes (Svanberg 1987), OSOP's own implementation | no extra dependency; one FE solve per iteration; the default for problems with `constraints` |
+| `"gcmma"` | globally convergent MMA (Svanberg 2002) | each iteration may repeat the FE solve until the approximations are conservative: more robust, 1.5-3× more solves |
+| `"ipopt"` | [IPOPT](https://github.com/coin-or/Ipopt), interior point with a limited-memory quasi-Newton Hessian | optional dependency, see [Installation](../installation.md#ipopt-optional); falls back to MMA when it fails |
+| `"slsqp"` | SciPy SLSQP | dense matrices: small meshes only |
 
 | Response | As objective | As constraint `{"type": ..., "limit": L}` |
 |---|---|---|
@@ -187,11 +194,23 @@ is solved by [IPOPT](https://github.com/coin-or/Ipopt), an open-source interior-
   - The reported `max_von_mises` is the relaxed centroid stress.
   - The constraint counts as satisfied within 5%, because the p-norm is a smooth estimate.
 - **Frequency objective:** it uses the bound formulation of Du & Olhoff (2007). An extra variable \(\beta\) is maximized with \(\beta \le \lambda_i/\lambda_0\) for all computed eigenvalues (`n_modes`), so repeated eigenvalues and mode switching need no special treatment. The volume constraint is an **equality** here: with the Du–Olhoff mass interpolation, low densities have a better stiffness-to-mass ratio than solid material, and an inequality would let the optimizer remove mass instead of placing it.
-- **Outer loops:** the run is split into `outer` loops of at most `inner_iter` IPOPT iterations, warm-started from the previous one (multipliers kept). Between loops, the projection sharpness doubles up to `beta_max` and the stress normalisation is updated.
-- **Move limits:** with the `volume` and `frequency` objectives, a move limit `move` on the densities per outer loop (0.2 and 0.1 by default) keeps the interior-point steps from cutting load paths or jumping across eigenvalue crossings.
+- **Outer loops:** the run is split into `outer` loops of at most `inner_iter` optimizer iterations, each starting from the previous design (IPOPT keeps its multipliers). Between loops, the projection sharpness doubles up to `beta_max` and the stress normalisation is updated.
+- **Move limits:** with the `volume` and `frequency` objectives, a move limit `move` on the densities per outer loop (0.2 and 0.1 by default) keeps the optimizer from cutting load paths or jumping across eigenvalue crossings.
 - **Scaling:** every function is scaled automatically so that its largest density derivative at the initial design is 1. Without this, IPOPT stalled on the frequency problem, where the derivatives are of order 1/(number of elements).
 - **Hessian:** `"hessian": "lbfgs"` (default) uses IPOPT's limited-memory quasi-Newton approximation; `"exact"` passes the exact Hessian of the Lagrangian (see below).
-- **3D and adaptive refinement:** all responses work on 3D meshes, and `adaptive` refines the mesh between IPOPT runs (see [Adaptive refinement](adaptive.md#adaptive-topology-optimization)).
+- **3D and adaptive refinement:** all responses work on 3D meshes, and `adaptive` refines the mesh between optimizer runs (see [Adaptive refinement](adaptive.md#adaptive-topology-optimization)).
+
+### MMA and GCMMA
+
+OSOP's MMA (`osop/opt/mma.py`) was written from Svanberg's publications (1987, 2002, and the 2007 note *MMA and GCMMA – two methods for nonlinear optimization*); it contains no code from other implementations and is MIT-licensed like the rest of OSOP.
+
+- **Approximation:** at each iterate, every function is replaced by a convex separable approximation \(r_i + \sum_j p_{ij}/(U_j - x_j) + q_{ij}/(x_j - L_j)\) built from its value and gradient. The asymptotes \(L, U\) move closer when a variable oscillates and further apart when it moves monotonically.
+- **Subproblem:** solved through its dual: for given multipliers, each density has a closed-form minimizer, so the work per iteration grows with the number of elements, not with its square. Equality constraints (the volume of the frequency objective) are linearized and get a multiplier of either sign.
+- **Elastic variables:** every constraint has an elastic variable with cost 1000, so each subproblem is feasible even when the current design is not. The objective is rescaled to 10 at the start of every outer loop, the range for which this cost is designed.
+- **Step limit:** at most 25% of the density range of the loop per iteration (Svanberg's general default is 50%; on the stress-constrained L-bracket, 50% oscillated once the projection was sharp).
+- **GCMMA** adds inner iterations: if an approximation is below the true function at the new point, its curvature is increased and the subproblem solved again. This makes every accepted step a descent step of a merit function (global convergence), at the price of extra FE solves.
+
+**IPOPT fallback.** With `"method": "ipopt"`, an outer loop in which IPOPT fails (restoration failure, error in the step computation, an exception) is repeated from its starting design with MMA, which also runs the remaining loops; `solver_messages` records the switch. Set `"fallback": null` to stop with the error instead, or `"gcmma"` to fall back to GCMMA.
 
 ### Buckling constraints
 
@@ -237,9 +256,22 @@ Results on the [Benchmark Hub](../benchmarks.md):
 
 ![IPOPT stress constraints, L-bracket](../benchmarks/ipopt_stress_lbracket.png)
 
+MMA and GCMMA against IPOPT and SIMP-OC on the same problems (`opt_mma_comparison`; same NLP, filter, projection and outer loops):
+
+| Problem | SIMP-OC | MMA | GCMMA | IPOPT |
+|---|---|---|---|---|
+| MBB 60 × 20, min c, V ≤ 0.5 | 210.94 | 211.20 | 210.79 | **209.38** |
+| L-bracket, min c, V ≤ 0.5, vM ≤ 60 | – | 26.296 | 26.296 | 26.296 |
+| L-bracket, min V, vM ≤ 60 | – | 0.3957 | **0.3927** | 0.3954 |
+| Clamped beam 40 × 5, max ω1, V = 0.5 | 665.2 | **714.0** | 703.8 | 709.4 |
+
+All designs are feasible. On the three static problems MMA was the fastest (1.1 s, 28 s, 25 s against 3.2 s, 42 s, 26 s for IPOPT); on the frequency problem it took 65 s against 22 s. GCMMA costs more FE solves (1.5–2× the time of MMA); it found the lowest volume.
+
+![MMA, GCMMA, IPOPT and OC](../benchmarks/mma_comparison.png)
+
 !!! warning "Limitations"
-    - IPOPT with a quasi-Newton Hessian needs several hundred iterations; each iteration costs one FE solve, plus one adjoint per stress constraint, or one eigen-solution. The full stress benchmark (4328 elements, three runs) takes about 5 minutes.
-    - The runs usually stop at the iteration limit, not on IPOPT's convergence test, and `converged` is then false. The designs are feasible but not certified optimal.
+    - MMA and IPOPT with a quasi-Newton Hessian need several hundred iterations; each iteration costs one FE solve, plus one adjoint per stress constraint, or one eigen-solution. The full stress benchmark (4328 elements, three runs) takes about 5 minutes.
+    - The runs usually stop at the iteration limit, not on the optimizer's convergence test, and `converged` is then false. The designs are feasible but not certified optimal.
     - Designs can stay partly grey (grayness 0.08–0.36 in the benchmarks), most of all with the frequency objective.
     - Buckling responses use the first load case only, need homogeneous supports, and cost one eigen-solution plus one adjoint per load factor; the full column benchmark (2824 elements, two runs) takes about 6 minutes.
     - With `adaptive`, the intermediate cycles use few outer loops, and the design on the final mesh restarts from the interpolated densities.
@@ -311,6 +343,7 @@ from osop.opt.stress import StressOptions, run_stress_beso
 from osop.opt.frequency import FrequencyOptions, run_frequency
 from osop.opt.frame_sizing import FrameSizingProblem, solve_frame_sizing
 from osop.opt.gradient import NLPOptions, run_nlp_topology, nlp_gradient_check, ipopt_available
+from osop.opt.mma import MMA, MMAOptions, mma_minimize   # general MMA / GCMMA
 from osop.opt.buckling import BucklingModel, buckling_and_gradient
 from osop.fem.buckling import linear_buckling
 from osop.export import ExportOptions, export_design

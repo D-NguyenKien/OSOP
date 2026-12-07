@@ -47,7 +47,7 @@ pip install -e ".[ipopt]"
 conda install -c conda-forge cyipopt
 ```
 
-Check with `python -c "from osop.opt.gradient import ipopt_available; print(ipopt_available())"`. Without IPOPT, `method: "slsqp"` (SciPy) solves the same problems for small meshes (up to about 2000 elements).
+Check with `python -c "from osop.opt.gradient import ipopt_available; print(ipopt_available())"`. IPOPT is not required: OSOP's own `method: "mma"` (Method of Moving Asymptotes) solves the same problems on any mesh size, and is the default for problems with several constraints. `method: "slsqp"` (SciPy) works for small meshes (up to about 2000 elements).
 
 ### Solvers for large models (optional)
 

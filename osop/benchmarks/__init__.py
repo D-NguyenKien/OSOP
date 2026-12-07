@@ -5,6 +5,6 @@ from . import fem_benchmarks  # noqa: F401,E402  (registers benchmarks)
 
 
 def load_all():
-    from . import (advanced_benchmarks, export_benchmarks, ipopt_benchmarks, opt_benchmarks,  # noqa: F401
-                   opt_extended_benchmarks, physics_benchmarks)
+    from . import (advanced_benchmarks, export_benchmarks, ipopt_benchmarks, mma_benchmarks,  # noqa: F401
+                   opt_benchmarks, opt_extended_benchmarks, physics_benchmarks)
     return REGISTRY

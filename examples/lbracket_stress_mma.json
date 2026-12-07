@@ -1,0 +1,13 @@
+{
+  "name": "lbracket_stress_mma",
+  "description": "L-bracket: minimum compliance with a hard von Mises stress limit and a volume limit (SIMP, Heaviside projection). No method is given: with a list of constraints OSOP uses its own MMA, and the default adaptive triangle mesh (design resolution 2.5). No extra dependency",
+  "geometry": {"type": "l_bracket", "L": 100, "a": 40, "pad": 8},
+  "mesh": {"h": 2.5},
+  "material": {"E": 70000, "nu": 0.3},
+  "boundary_conditions": [{"set": "top", "components": [0, 1]}],
+  "loads": [{"type": "force", "set": "load", "vector": [0, -100]}],
+  "optimization": {"type": "topology", "objective": "compliance",
+                   "constraints": [{"type": "volume", "limit": 0.5}, {"type": "stress", "limit": 60}],
+                   "rmin": 5.0, "projection": true, "beta_max": 8, "outer": 6, "passive_solid": ["pad"],
+                   "export": true}
+}

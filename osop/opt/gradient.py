@@ -56,6 +56,7 @@ N. Olhoff, Struct. Multidisc. Optim. 34 (2007) 91-110.
 """
 from __future__ import annotations
 
+import dataclasses
 import time
 from dataclasses import dataclass, field
 
@@ -70,6 +71,7 @@ from .topology import DensityMap, LoadStates, SIMPOptions, TopologyProblem
 OBJECTIVES = ("compliance", "volume", "stress", "frequency", "buckling")
 CONSTRAINTS = ("volume", "compliance", "stress", "frequency", "buckling")
 BOUND_OBJECTIVES = ("frequency", "buckling")      # max-min eigenvalue problems (bound formulation)
+SOLVERS = ("ipopt", "mma", "gcmma", "slsqp")
 
 
 def ipopt_available() -> bool:
@@ -101,10 +103,12 @@ class NLPOptions:
     move: float | None = None        # move limit on the densities per outer loop (default: none;
                                      # 0.2 for the volume objective, 0.1 for the frequency objective)
     outer_tol: float = 1e-3          # stop when the mean density change between loops is below this
-    solver: str = "ipopt"            # 'ipopt' or 'slsqp' (dense; small problems only)
+    solver: str = "ipopt"            # 'ipopt', 'mma', 'gcmma' or 'slsqp' (dense; small problems only)
     hessian: str = "lbfgs"           # IPOPT Hessian: 'lbfgs' (limited-memory quasi-Newton) or 'exact'
                                      # (compliance and volume functions only; dense, a few thousand elements)
     x0: float | None = None          # initial uniform density (default: volume limit or 0.5)
+    fallback: str | None = "mma"     # IPOPT only: solver that repeats and continues an outer loop
+                                     # in which IPOPT fails (restoration failure, error, exception)
     verbose: bool = False
 
     def __post_init__(self):
@@ -123,8 +127,10 @@ class NLPOptions:
             self.move = 0.1 if freq else 0.2
         if self.move is not None and not 0 < self.move <= 1:
             raise ValueError("move must be in (0, 1]")
-        if self.solver not in ("ipopt", "slsqp"):
-            raise ValueError("solver must be 'ipopt' or 'slsqp'")
+        if self.solver not in SOLVERS:
+            raise ValueError(f"solver must be one of {SOLVERS}")
+        if self.fallback not in (None, "mma", "gcmma"):
+            raise ValueError("fallback must be 'mma', 'gcmma' or None")
         if self.hessian not in ("lbfgs", "exact"):
             raise ValueError("hessian must be 'lbfgs' or 'exact'")
         types = []
@@ -464,7 +470,13 @@ def _solve_ipopt(resp, z0, lb, ub, opts, history, outer, warm=None):
         z, info = nlp.solve(z0)
     msg = info["status_msg"]
     _solve_ipopt.last_info = info
+    _solve_ipopt.last_status = int(info["status"])
     return np.clip(z, lb, ub), (msg.decode() if isinstance(msg, bytes) else str(msg)), info["status"] in (0, 1)
+
+
+# IPOPT return codes that are a normal end of an outer loop: solved, solved to acceptable level,
+# maximum iterations, maximum CPU time, user stop
+IPOPT_NORMAL_STATUS = (0, 1, -1, -4, 5)
 
 
 def _solve_slsqp(resp, z0, lb, ub, opts, history, outer, warm=None):
@@ -484,6 +496,58 @@ def _solve_slsqp(resp, z0, lb, ub, opts, history, outer, warm=None):
                    bounds=list(zip(lb, ub)), constraints=cons,
                    options={"maxiter": opts.inner_iter, "ftol": opts.tol}, callback=cb)
     return np.clip(res.x, lb, ub), str(res.message), bool(res.success)
+
+
+MMA_KKT_STEP = 1e-3     # an MMA loop stops when no variable moves more than this (and it is feasible)
+# Step limit of MMA in topology optimization, as a fraction of the variable range of a loop
+# (the outer move limit, or [0, 1]). On the stress-constrained L-bracket (h = 4) the general
+# default 0.5 of Svanberg (2007) oscillated in the minimum-volume problem once the projection
+# was sharp (V = 0.44-0.51, IPOPT 0.395); 0.25 gave V = 0.396 there and the same compliance as
+# IPOPT with the stress constraint (26.30). Smaller initial asymptote distances (0.2-0.3)
+# improved the first problem but cost 4% compliance in the second.
+MMA_MOVE, MMA_ASYINIT = 0.25, 0.5
+
+
+def _solve_mma(resp, z0, lb, ub, opts, history, outer, warm=None):
+    """At most ``inner_iter`` MMA (or GCMMA) iterations (osop.opt.mma). Equality constraints are
+    linearized in each subproblem. The bound variable beta of the frequency and buckling
+    objectives has the upper bound 1e3 in the NLP; MMA scales its asymptotes and move limit with
+    the variable range, so beta gets a working range of [0, 2 max(beta0, 0.1)] in each loop.
+    The objective is rescaled to |f| = 10 at the start of each loop, the range for which
+    the elastic-variable cost c = 1000 of the subproblems is designed (Svanberg 2007)."""
+    from .mma import MMA, MMAOptions
+    lb, ub = lb.copy(), ub.copy()
+    if resp.bound:
+        ub[resp.ne] = min(ub[resp.ne], 2.0 * max(z0[resp.ne], 0.1))
+    z = np.clip(z0, lb, ub)
+    e = resp.at(z)
+    eq = resp.equality.copy()
+    free = lb < ub
+    fs = 10.0 / max(abs(e["f"]), 1e-12)
+    o = MMAOptions(move=MMA_MOVE, asyinit=MMA_ASYINIT)
+    solver = MMA(lb[free], ub[free], int((~eq).sum()), gcmma=opts.solver == "gcmma", opts=o, meq=int(eq.sum()))
+
+    def values(zf):
+        zz = z.copy()
+        zz[free] = zf
+        ee = resp.at(zz)
+        return fs * ee["f"], ee["g"][~eq]
+
+    ok, msg = False, f"maximum number of {opts.solver.upper()} iterations ({opts.inner_iter}) reached"
+    for it in range(opts.inner_iter):
+        g, dg = e["g"], e["dg"]
+        zf = solver.step(z[free], fs * e["f"], fs * e["df"][free], g[~eq], dg[~eq][:, free],
+                         evaluate=values if solver.gcmma else None, h=g[eq], dh=dg[eq][:, free])
+        step = float(np.abs(zf - z[free]).max()) if free.any() else 0.0
+        z = z.copy()
+        z[free] = zf
+        e = resp.at(z)
+        infeas = float(max(0.0, e["g"][~eq].max(initial=0.0), np.abs(e["g"][eq]).max(initial=0.0)))
+        history.append({"outer": outer, "iter": it, "objective": e["f"], "infeasibility": infeas})
+        if step < MMA_KKT_STEP and infeas < 1e-4:
+            ok, msg = True, f"{opts.solver.upper()} converged: largest change {step:.1e} after {it + 1} iterations"
+            break
+    return z, msg, ok
 
 
 def _report(resp, z, opts):
@@ -561,7 +625,7 @@ def run_nlp_topology(problem: TopologyProblem, opts: NLPOptions, point_masses=No
         z = x
     history, messages, converged = [], [], False
     best = None                                                              # (score, z, outer)
-    solve = _solve_ipopt if opts.solver == "ipopt" else _solve_slsqp
+    solve = {"ipopt": _solve_ipopt, "slsqp": _solve_slsqp, "mma": _solve_mma, "gcmma": _solve_mma}[opts.solver]
     warm = None
     for k in range(opts.outer):
         z_old = z.copy()
@@ -575,9 +639,31 @@ def run_nlp_topology(problem: TopologyProblem, opts: NLPOptions, point_masses=No
             z[ne] = 0.999 * lam.min() / resp.ref[resp.bound_key]
             if opts.move is not None:
                 warm = None                                                  # the bounds changed
-        z, msg, ok = solve(resp, z, lo, hi, opts, history, k, warm)
-        if opts.solver == "ipopt":
-            warm = _solve_ipopt.last_info
+        if solve is _solve_ipopt:
+            z_start = z.copy()
+            try:
+                z_new, msg, ok = solve(resp, z, lo, hi, opts, history, k, warm)
+                failed = _solve_ipopt.last_status not in IPOPT_NORMAL_STATUS or not np.isfinite(z_new).all()
+            except Exception as exc:
+                if opts.fallback is None:
+                    raise
+                z_new, msg, ok, failed = z, f"IPOPT error: {exc}", False, True
+            if failed and opts.fallback is not None:
+                # repeat this loop from its start with MMA and keep MMA for the rest of the run
+                history.append({"outer_summary": {"outer": k, "fallback": opts.fallback, "ipopt_message": msg}})
+                if opts.verbose:
+                    print(f"outer {k}: IPOPT failed ({msg}); continuing with {opts.fallback.upper()}")
+                messages.append(f"IPOPT failed ({msg}); switched to {opts.fallback.upper()}")
+                opts = dataclasses.replace(opts, solver=opts.fallback, hessian="lbfgs")
+                resp.opts = opts
+                solve = _solve_mma
+                resp._key = None
+                z, msg, ok = solve(resp, z_start, lo, hi, opts, history, k)
+            else:
+                z = z_new
+                warm = _solve_ipopt.last_info
+        else:
+            z, msg, ok = solve(resp, z, lo, hi, opts, history, k, warm)
         messages.append(msg)
         change = float(np.abs(resp.dmap.physical(z[:ne])[0] - resp.dmap.physical(z_old[:ne])[0]).mean())
         info = {"outer": k, "message": msg, "change": change}

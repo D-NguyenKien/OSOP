@@ -156,7 +156,7 @@ class AdaptiveTopologyOptions:
     theta_error: float = 0.5        # Dorfler fraction for FEM-error marking
     grad_threshold: float = 0.15    # density jump across element triggering refinement
     void_threshold: float = 0.05    # void elements are coarsened
-    method: str = "simp"            # 'simp' (compliance, OC), 'frequency' (OC) or 'nlp' (IPOPT / SLSQP)
+    method: str = "simp"            # 'simp' (compliance, OC), 'frequency' (OC) or 'nlp' (MMA / GCMMA / IPOPT / SLSQP)
     frequency: object = None        # FrequencyOptions for method 'frequency'
     nlp: object = None              # NLPOptions for method 'nlp' (any objective and constraints)
 

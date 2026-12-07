@@ -50,7 +50,7 @@ def test_options_validation():
     with pytest.raises(ValueError):
         NLPOptions(constraints=[{"type": "mass", "limit": 1}])
     with pytest.raises(ValueError):
-        NLPOptions(solver="mma")
+        NLPOptions(solver="newton")
     o = NLPOptions(objective="frequency", constraints=[{"type": "volume", "limit": 0.5}])
     assert (o.outer, o.inner_iter, o.move) == (20, 30, 0.1)
     assert (NLPOptions().outer, NLPOptions().inner_iter, NLPOptions().move) == (5, 100, None)

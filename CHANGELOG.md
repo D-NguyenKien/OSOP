@@ -2,6 +2,19 @@
 
 All notable changes to OSOP are listed here. Author: D. Nguyen Kien.
 
+## 0.11.0 – 2026-12-07
+
+### Added
+- **Method of Moving Asymptotes of OSOP's own** (`osop/opt/mma.py`, MIT): MMA (Svanberg 1987) and the globally convergent GCMMA (Svanberg 2002), written from the published descriptions. Dual subproblem solver (closed-form minimizer per variable), elastic variables, linearized equality constraints with free-sign multipliers, `mma_minimize` for general problems.
+- Topology methods `"mma"` and `"gcmma"` for every objective and constraint of the gradient-based path (compliance, volume, stress, frequency, buckling), in 2D and 3D, on the default adaptive mesh. No extra dependency.
+- **IPOPT falls back to MMA**: an outer loop in which IPOPT fails (restoration failure, error, exception) is repeated with MMA, which continues the run; option `fallback` (`"mma"`, `"gcmma"` or `null`).
+- Benchmarks `opt_mma_svanberg` (Svanberg's cantilever and toy problem) and `opt_mma_comparison` (MMA, GCMMA, IPOPT and OC on four topology problems: objective, feasibility, iterations, run time). 15 tests in `tests/test_mma.py`, including an NLopt cross-check that runs when NLopt is installed.
+- Robustness study: on the 3D stress-constrained L-bracket with deep adaptive refinement (20 000 DOF), IPOPT alone ends infeasible (restoration failure); with the fallback, or with `method: "mma"`, the run ends feasible (documented in the technical report, section 3.14).
+- Example `lbracket_stress_mma` (hard stress constraint, adaptive mesh, no extra dependency).
+
+### Changed
+- **Default method for constrained problems:** a topology project with a list of `constraints`, or with the volume or buckling objective, uses `"mma"` unless `method` is given (before, such projects needed `"ipopt"` or `"slsqp"`). A single `volfrac` still uses SIMP-OC, and the stress objective BESO.
+
 ## 0.10.0 – 2026-12-07
 
 ### Changed
