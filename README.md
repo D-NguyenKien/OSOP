@@ -227,10 +227,7 @@ All 39 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 
 ## Planned work
 
-- FreeCAD workbench (graphical user interface)
-- Level-set topology optimization
-- Buckling with several load cases; nonlinear (post-)buckling
-- A fully distributed back end for very large models (10⁶–10⁷ DOF and beyond): fully parallel PETSc topology optimization in the style of TopOpt_in_PETSc, or FEniCSx/MFEM as FEM core (see [Linear solvers and large models](docs/user-guide/solvers.md#roadmap-very-large-models))
+The planned work, with a checkbox per item, is in [ROADMAP.md](ROADMAP.md).
 
 ## How to cite
 
