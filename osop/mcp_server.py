@@ -41,6 +41,10 @@ modify the project (geometry, mesh size, material, boundary conditions, loads,
 optimization), check it with `validate_project`, then `run_project` and read the
 results with `get_run_results`. Units are consistent but user-defined (e.g. N, mm, MPa).
 Use `run_benchmark` to verify the solver.
+Topology runs are checked before they start (warnings: unattainable stress limits, stress
+singularities, rigid-body motion, run time and memory) and retried with fallbacks (MMA, uniform
+mesh, GCMMA, coarser mesh) when they fail; read `warnings`, `attempts` and `diagnosis` in the
+`run_project` answer and pass them on to the user in plain words.
 """
 
 MAX_DOFS = int(os.environ.get("OSOP_MCP_MAX_DOFS", "300000"))
@@ -168,8 +172,9 @@ def list_capabilities() -> dict:
                          "adaptive": "{target_rel_error, max_cycles, h_min, h_max}: error-driven adaptive "
                                      "analysis, 2D and 3D, triangles/tetrahedra of order 1 or 2 "
                                      "(SPR error estimator for quadratic elements)"},
-        "solver": "{method: direct (default) | amg (CG + algebraic multigrid, pyamg; large 3D models) | "
-                  "petsc | cg | auto}",
+        "solver": "{method: auto (default for optimization: direct for small/medium models, PETSc GAMG or "
+                  "pyamg CG above) | direct (default for analysis; PARDISO if installed) | superlu | pardiso | "
+                  "petsc (parallel under mpiexec) | amg | cg, rtol, pc: gamg | hypre}",
         "load_types": {"force": "total force vector distributed over a node set",
                        "traction": "surface traction (force per area) on a boundary",
                        "pressure": "{set, value}: normal pressure on a boundary (positive into the body)"},
@@ -297,11 +302,24 @@ async def run_project(project: dict, run_name: str) -> dict:
         return _jsonable({"status": "invalid", **check})
     if check["mesh"]["n_dofs"] > MAX_DOFS:
         return {"status": "rejected", "errors": [f"{check['mesh']['n_dofs']} DOF exceeds limit {MAX_DOFS}"]}
+    from .workflow import RunError
     outdir = _run_dir(run_name)
-    summary = await _in_thread(lambda: _run(p, outdir, verbose=False))
-    return _jsonable({"status": "ok", "run_dir": outdir, "files": sorted(os.listdir(outdir)),
-                      "mesh": summary["mesh"], "results": _scalars(summary["results"]),
-                      "runtime_s": summary["runtime_s"], "warnings": check["warnings"]})
+    try:
+        summary = await _in_thread(lambda: _run(p, outdir, verbose=False))
+    except RunError as exc:            # every attempt failed: a plain-language diagnosis
+        return _jsonable({"status": "failed", "diagnosis": exc.diagnosis, "attempts": exc.attempts,
+                          "warnings": check["warnings"]})
+    r = summary["results"]
+    pre = r.get("preflight") or {}
+    out = {"status": "ok", "run_dir": outdir, "files": sorted(os.listdir(outdir)),
+           "mesh": summary["mesh"], "results": _scalars(r), "runtime_s": summary["runtime_s"],
+           "warnings": check["warnings"] + pre.get("warnings", [])}
+    for k in ("attempts", "returned_attempt", "diagnosis"):
+        if k in r:
+            out[k] = r[k]
+    if pre.get("notes"):
+        out["preflight_notes"] = pre["notes"]
+    return _jsonable(out)
 
 
 @server.tool()

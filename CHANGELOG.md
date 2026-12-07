@@ -2,6 +2,28 @@
 
 All notable changes to OSOP are listed here. Author: D. Nguyen Kien.
 
+## 0.12.0 – 2026-12-07
+
+### Added
+- **Pre-flight checks** (`osop/preflight.py`) before every topology optimization: rigid-body motions left free by the supports (per piece of the part; the run stops with the free motions named), stress limit below the stress of the solid part or far below the stress of a quick minimum-compliance design, stress peaks at re-entrant corners/edges or at point loads and supports, and an estimate of the run time and direct-solver memory. Stored in `results.json` (`preflight`); `osop validate --preflight` shows them without running; `"preflight": false` skips them.
+- **Automatic retries** with fallbacks after a failed or infeasible attempt: a coarser mesh (after memory or time problems), MMA instead of IPOPT/SLSQP, a uniform mesh instead of the adaptive one, GCMMA for infeasible results (`"retry"`, default 2). The best attempt is returned; every attempt is listed in `results.json` (`attempts`, `returned_attempt`).
+- **Plain-language diagnosis** (`osop/diagnose.py`): solver errors and infeasible results are explained with advice; `osop run` prints it and exits with code 2 when every attempt fails. The MCP server returns `warnings`, `attempts` and `diagnosis`.
+- **Mesh quality of adaptive remeshing:** a size-gradation limit (`adaptive.gradation`, default 1.4), Gmsh and Netgen tetrahedron optimisation with a repair pass for slivers, and the element quality (`q_min`, `q_mean`, `n_poor`) of every adaptive cycle.
+- **Robustness test matrix** `python -m osop.benchmarks.robustness`: four 3D parts (one from a STEP file, `examples/cad/angle_bracket.step`) × twelve method/constraint combinations, run as separate processes with a time limit; success rate and run time.
+- **Linear solvers for the optimization loops** (`osop/fem/linsolve.py`): one solver object per run keeps the factorization for the adjoint solves of an iteration (stress, buckling, exact Hessian) and the multigrid hierarchy across iterations (PETSc GAMG reuses its prolongators; pyamg reuses the whole hierarchy; rebuilt when the CG iteration count grows by 60 %), and starts CG from the previous solution. If CG fails, the hierarchy is rebuilt, then a direct factorization is used. `solver.method` now also applies to topology optimization, default `"auto"`: SuperLU below 20 000 free DOF, **Intel MKL PARDISO** (multithreaded, optional `pypardiso`) up to 300 000 free DOF in 3D, PETSc GAMG (or pyamg) above. New methods `superlu` and `pardiso`, options `rtol` and `pc` (`gamg` or `hypre`). `results.json` reports the solver use (`linear_solver`). Measured on a 3D SIMP sequence: 63 285 DOF, 481 s with SuperLU, 74 s with PARDISO, 49 s with PETSc GAMG.
+- **Parallel assembly and solve with MPI and PETSc** (`osop/fem/mpi_solver.py`): `mpiexec -n N osop run project.json` with `"solver": {"method": "petsc"}`. Elements are partitioned along a Morton curve, each rank assembles its elements into a distributed matrix (COO preallocation; only one scale factor per element is sent each iteration), and PETSc CG with GAMG (rigid body modes, symmetric SOR smoothing) or hypre BoomerAMG solves in parallel. Two ranks halve the time of a 174 060-DOF sequence. The optimizer, filter and sensitivities stay on rank 0 (documented limits).
+- Pre-flight checks solve with the solver the run will use and report its memory (PARDISO's own count, or the multigrid estimate), instead of always factorizing with SuperLU, which was out of reach for large models; the estimate names the solver (`linear_solver`).
+- A pre-flight warning when the estimated run time exceeds 15 minutes, with advice (coarser mesh, uniform mesh, fewer outer loops).
+- Extras `pardiso` (pypardiso) and `mpi` (mpi4py). Documentation page *Linear solvers and large models*, with measured performance and the roadmap for very large models (fully distributed PETSc topology optimization, or FEniCSx/MFEM as FEM core).
+- `python -m osop.benchmarks.robustness ... --coarse F` multiplies the mesh size of every case (quick matrix).
+- Technical report section 6.1 (robustness matrix: 0.11.0 against 0.12.0) and 6.2 (linear solvers); release notes `docs/release-notes/v0.12.0.md`.
+- 18 tests in `tests/test_reliability.py`, 12 in `tests/test_linsolve.py` (including a two-rank `mpiexec` run that must match the serial result); documentation page *Reliability (checks and retries)*.
+
+### Fixed
+- `LICENSE` is the standard MIT text (the affiliation lines after the copyright line kept GitHub from recognizing the license; they remain in README, CITATION.cff and the documentation).
+- The NLopt cross-check test (`tests/test_mma.py`) never ended when NLopt was installed: with `xtol_rel = 1e-10` alone, rounding near the optimum kept x moving by more than the tolerance. It now stops on `xtol_rel = 1e-8`, `ftol_rel = 1e-12` or 500 evaluations (184 evaluations, f = 1.33996), and CI installs NLopt so the cross-check runs.
+- Stress-based BESO keeps the elements under the applied loads solid. Before, it could remove them (their stress is low), cutting the load off the part: on a 3D cantilever it stopped at volume 0.50 instead of 0.30 after 300 iterations; it now reaches 0.30 in 128 iterations.
+
 ## 0.11.0 – 2026-12-07
 
 ### Added

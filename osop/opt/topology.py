@@ -28,7 +28,8 @@ import scipy.sparse as sp
 from scipy.spatial import cKDTree
 
 from ..fem.post import element_strain_energy
-from ..fem.solver import Assembler, assemble_loads, dirichlet_dofs, solve_system
+from ..fem.linsolve import LinearSolver
+from ..fem.solver import Assembler, assemble_loads, dirichlet_dofs
 from ..model import LoadCase, Material, Mesh
 
 
@@ -86,10 +87,13 @@ class LoadStates:
             raise ValueError("one weight per load case is required")
         self.cases = [(float(wk), assemble_loads(mesh, lc, mat.thickness), *dirichlet_dofs(mesh, lc.bcs))
                       for wk, lc in zip(w, lcs)]
+        # one solver for the whole optimization: keeps factorizations for the adjoint solves
+        # of an iteration and the multigrid hierarchy across iterations (see fem.linsolve)
+        self.solver = LinearSolver(nodes=mesh.nodes)
 
     def solve(self, K):
         """Returns (weighted compliance, [u_k])."""
-        us = [solve_system(K, F, fixed, vals) for _, F, fixed, vals in self.cases]
+        us = [self.solver.solve(K, F, fixed, vals, slot=k) for k, (_, F, fixed, vals) in enumerate(self.cases)]
         c = sum(w * float(F @ u) for (w, F, _, _), u in zip(self.cases, us))
         return c, us
 

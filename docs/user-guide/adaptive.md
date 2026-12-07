@@ -48,7 +48,7 @@ In a project file, add `adaptive` to the `mesh` section of an analysis (no `opti
 
 ### Remeshing in 3D
 
-In 2D the target sizes are passed to Gmsh as a background post-processing view. In 3D they are passed through a mesh-size callback, which interpolates the nodal sizes of the previous mesh by inverse-distance weighting. This avoids a robustness problem of Gmsh's view octree in 3D. Element fields such as the densities are transferred between meshes by P1 interpolation: each new centroid is located in the old triangle or tetrahedron by barycentric coordinates. This is exact for linear fields.
+In 2D the target sizes are passed to Gmsh as a background post-processing view. In 3D they are passed through a mesh-size callback, which interpolates the nodal sizes of the previous mesh by inverse-distance weighting. This avoids a robustness problem of Gmsh's view octree in 3D. The nodal sizes are smoothed first so that they grow by at most a factor `gradation` per element (see [Reliability](reliability.md#mesh-quality-of-adaptive-3d-remeshing)), and the tetrahedra are improved by Gmsh's and Netgen's optimisers. Element fields such as the densities are transferred between meshes by P1 interpolation: each new centroid is located in the old triangle or tetrahedron by barycentric coordinates. This is exact for linear fields.
 
 ## Adaptive topology optimization
 
@@ -86,6 +86,7 @@ Options, given as a dict (`mesh.h` is then the starting size):
 | `theta_error` | 0.5 | Dörfler fraction: the elements carrying this share of the total error are refined |
 | `grad_threshold` | 0.15 | refine elements where the density jumps by more than this to a neighbour |
 | `void_threshold` | 0.05 | coarsen elements with density below this |
+| `gradation` | 1.4 | size gradation limit: the target size grows by at most 0.4 × the edge length between neighbouring nodes (`null`: no limit); see [Reliability](reliability.md#mesh-quality-of-adaptive-3d-remeshing) |
 
 After each remesh:
 - densities are transferred to the new mesh by linear interpolation of the nodal values;

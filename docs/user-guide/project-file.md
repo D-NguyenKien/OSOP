@@ -125,6 +125,8 @@ The `thermal` section and each analysis are described in [Heat, dynamics and non
 | `ctol` | 5e-4 | with projection at `beta_max`: converged when the compliance over the last 10 iterations varies by less than this |
 | `passive_solid` / `passive_void` | [] | element set names that stay solid or void |
 | `adaptive` | on | **adaptive mesh, on by default** (SIMP, frequency objective, `mma` / `gcmma` / `ipopt` / `slsqp`; triangles / tetrahedra). `false`: uniform mesh; `true` or `{cycles, iters_per_cycle, final_iters, h_min, h_max, ...}`: required / with options. BESO, `mesh.quad` and `mesh.order: 2` always use a uniform mesh. See [Adaptive mesh refinement](adaptive.md#adaptive-topology-optimization) |
+| `preflight` | true | checks before the run: stress limit attainable, stress singularities, supports, run time and memory (see [Reliability](reliability.md)) |
+| `retry` | 2 | automatic retries with fallbacks (coarser mesh, MMA, uniform mesh, GCMMA) after a failed or infeasible attempt; `0`: none |
 | `export` | – | `true` or `{formats, iso, smooth, min_part, thickness, mesh_size, splines}`: write the design as STEP / STL (all topology methods); see [Exporting designs](export.md) |
 
 With `"method": "beso"` the keys are:

@@ -32,9 +32,44 @@ def element_to_node_size(mesh: Mesh, h_elem: np.ndarray) -> np.ndarray:
     return hn
 
 
+def mesh_edges(mesh: Mesh) -> np.ndarray:
+    """Unique corner-node edges (n, 2) of a triangle or tetrahedron mesh."""
+    el = mesh.linear().corner_elements
+    k = el.shape[1]
+    pairs = np.array([(i, j) for i in range(k) for j in range(i + 1, k)])
+    e = np.sort(el[:, pairs].reshape(-1, 2), axis=1)
+    return np.unique(e, axis=0)
+
+
+def limit_gradation(mesh: Mesh, hn: np.ndarray, ratio: float = 1.4, max_sweeps: int = 200) -> np.ndarray:
+    """Limit how fast the nodal target size grows away from small sizes (H-correction).
+
+    Along every edge of length L the size may grow at most linearly, h_j <= h_i + (ratio - 1) L,
+    so neighbouring elements differ in size by about ``ratio`` at most. Sizes are only ever
+    reduced, so refined zones are kept. ``ratio <= 1`` or ``None`` disables the limit."""
+    hn = np.asarray(hn, float).copy()
+    if ratio is None or ratio <= 1.0:
+        return hn
+    E = mesh_edges(mesh)
+    if not len(E):
+        return hn
+    L = np.linalg.norm(mesh.nodes[E[:, 0]] - mesh.nodes[E[:, 1]], axis=1)
+    g = (ratio - 1.0) * L
+    for _ in range(max_sweeps):
+        old = hn.copy()
+        np.minimum.at(hn, E[:, 1], hn[E[:, 0]] + g)
+        np.minimum.at(hn, E[:, 0], hn[E[:, 1]] + g)
+        if np.allclose(hn, old, rtol=1e-10, atol=0):
+            break
+    return hn
+
+
 def remesh(spec: dict, old: Mesh, h_elem_target: np.ndarray, h_max: float, h_min: float,
-           order: int = 1) -> Mesh:
+           order: int = 1, gradation: float | None = 1.4) -> Mesh:
+    """New mesh following the element target sizes of `old`, with the size gradation limited
+    (see :func:`limit_gradation`) and the element quality optimised (3D)."""
     hn = np.clip(element_to_node_size(old, h_elem_target), h_min, h_max)
+    hn = np.clip(limit_gradation(old.linear(), hn, gradation), h_min, h_max)
     return M.generate(spec, h=h_max, size_field=(old.linear(), hn), h_min=h_min, order=order)
 
 
@@ -97,6 +132,7 @@ class AMROptions:
     max_coarsen: float = 2.0
     max_refine: float = 0.3
     order: int = 1                   # 1: tri3/tet4, 2: tri6/tet10
+    gradation: float = 1.4           # max. growth of the target size between neighbours (None: off)
 
     def __post_init__(self):
         if self.order not in (1, 2):
@@ -121,7 +157,7 @@ def adaptive_fem(spec: dict, h0: float, material: Material, loadcase_fn, opts: A
         est = float(np.sqrt((eta**2).sum()))
         rel = est / np.sqrt(energy + est**2)
         rec = {"cycle": cyc, "n_dofs": int(mesh.n_dofs), "n_elements": int(mesh.n_elements),
-               "est_rel_error": float(rel), "compliance": float(res.compliance)}
+               "est_rel_error": float(rel), "compliance": float(res.compliance), **M.quality_summary(mesh)}
         if exact_error_fn is not None:
             e, nrm = exact_error_fn(mesh, res.u)
             rec["exact_rel_error"] = e / nrm
@@ -137,7 +173,8 @@ def adaptive_fem(spec: dict, h0: float, material: Material, loadcase_fn, opts: A
         # measure) -> linear: exponent 1/2 in 2D and 2/5 in 3D; quadratic: 1/3 and 2/7
         factor = np.clip((eta_t / np.maximum(eta, 1e-300)) ** (1.0 / (opts.order + mesh.dim / 2.0)),
                          opts.max_refine, opts.max_coarsen)
-        mesh = remesh(spec, mesh, mesh.element_size() * factor, opts.h_max, opts.h_min, opts.order)
+        mesh = remesh(spec, mesh, mesh.element_size() * factor, opts.h_max, opts.h_min, opts.order,
+                      opts.gradation)
     return hist
 
 
@@ -156,6 +193,7 @@ class AdaptiveTopologyOptions:
     theta_error: float = 0.5        # Dorfler fraction for FEM-error marking
     grad_threshold: float = 0.15    # density jump across element triggering refinement
     void_threshold: float = 0.05    # void elements are coarsened
+    gradation: float = 1.4          # max. growth of the target size between neighbours (None: off)
     method: str = "simp"            # 'simp' (compliance, OC), 'frequency' (OC) or 'nlp' (MMA / GCMMA / IPOPT / SLSQP)
     frequency: object = None        # FrequencyOptions for method 'frequency'
     nlp: object = None              # NLPOptions for method 'nlp' (any objective and constraints)
@@ -244,7 +282,8 @@ def adaptive_topology(spec: dict, h0: float, material: Material, loadcase_fn, pa
         rec = {"cycle": cyc, "n_elements": int(mesh.n_elements), "n_dofs": int(mesh.n_dofs), **info,
                "volume_fraction": float(mesh.measures() @ xphys / mesh.measures().sum()),
                "est_rel_error": est / np.sqrt(abs(energy) + est**2),
-               "grayness": float(np.mean(4 * xphys * (1 - xphys))), "time_s": res.runtime_s}
+               "grayness": float(np.mean(4 * xphys * (1 - xphys))), "time_s": res.runtime_s,
+               **M.quality_summary(mesh)}
         if verbose:
             print(rec)
         if last:
@@ -264,7 +303,7 @@ def adaptive_topology(spec: dict, h0: float, material: Material, loadcase_fn, pa
                     "marked_design": int(mark_des.sum()), "coarsened": int(coarsen.sum())})
         cycles.append(rec)
         t0 = time.perf_counter()
-        new = remesh(spec, mesh, target, opts.h_max, opts.h_min)
+        new = remesh(spec, mesh, target, opts.h_max, opts.h_min, gradation=opts.gradation)
         x_new = transfer_element_field(mesh, x, new)
         s_new, v_new = passive_fn(new)
         fixed = np.zeros(new.n_elements, bool)

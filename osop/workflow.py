@@ -387,6 +387,8 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
     from .fem.solver import SOLVERS
     if project.get("solver", {}).get("method", "direct") not in SOLVERS:
         errors.append(f"solver.method must be one of {SOLVERS}")
+    if project.get("solver", {}).get("pc", "gamg") not in ("gamg", "hypre"):
+        errors.append("solver.pc must be 'gamg' or 'hypre' (PETSc preconditioner)")
     ms = project.get("mesh", {})
     if ms.get("order", 1) not in (1, 2):
         errors.append("mesh.order must be 1 (linear) or 2 (quadratic)")
@@ -430,7 +432,7 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
                 if "adaptive" in opt:
                     _check_adaptive_topology(opt, errors)
                 unknown = set(opt) - set(NLP_KEYS) - {"type", "method", "volfrac", "passive_solid", "passive_void", "adaptive",
-                                                       "point_masses", "export"}
+                                                       "point_masses", "export", "retry", "preflight"}
                 for k in sorted(unknown):
                     warnings.append(f"option '{k}' is not used by method '{method}'")
             elif objective not in TOPOLOGY_OBJECTIVES:
@@ -530,8 +532,27 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
     return out
 
 
-def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
-    """Run a project end-to-end and write all outputs to `outdir`."""
+def _run_once(project: dict, outdir: str, verbose: bool = True) -> dict:
+    """One attempt. The linear solver of the optimization loops is `solver.method` (default
+    'auto': a direct solver for small models, AMG-preconditioned CG for large ones)."""
+    from .fem import linsolve
+    sv = project.get("solver", {})
+    with linsolve.configure(sv.get("method", "auto"), rtol=sv.get("rtol"), pc=sv.get("pc")):
+        out = _run_once_inner(project, outdir, verbose)
+        rep = linsolve.report()
+    if rep["solves"] and isinstance(out, dict) and isinstance(out.get("results"), dict):
+        out["results"]["linear_solver"] = rep
+        res_file = os.path.join(out.get("outdir", outdir), "results.json")
+        if os.path.exists(res_file):
+            with open(res_file) as f:
+                saved = json.load(f)
+            saved.setdefault("results", {})["linear_solver"] = rep
+            io.write_json(res_file, saved)
+    return out
+
+
+def _run_once_inner(project: dict, outdir: str, verbose: bool = True) -> dict:
+    """One run of a project (see :func:`run_project`)."""
     os.makedirs(outdir, exist_ok=True)
     t0 = time.perf_counter()
     log = []
@@ -758,3 +779,100 @@ def _finish(project, outdir, summary, results, log, t0, step) -> dict:
     summary["provenance"] = provenance(project=copy.deepcopy(project))
     io.write_json(os.path.join(outdir, "results.json"), summary)
     return summary
+
+
+class RunError(RuntimeError):
+    """A run failed in every attempt; ``diagnosis`` and ``attempts`` explain why in words."""
+
+    def __init__(self, diagnosis: dict, attempts: list):
+        self.diagnosis, self.attempts = diagnosis, attempts
+        lines = [diagnosis["message"], "What to do: " + diagnosis["advice"]]
+        if len(attempts) > 1:
+            lines.append("Attempts: " + "; ".join(f"{a['label']}: {a['outcome']}" for a in attempts))
+        lines.append("Detail: " + diagnosis.get("detail", ""))
+        super().__init__("\n".join(lines))
+
+
+def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
+    """Run a project end-to-end and write all outputs to `outdir`."""
+    opt = project.get("optimization") or {}
+    if opt.get("type") != "topology":
+        return _run_once(project, outdir, verbose)
+    from . import diagnose
+    pre = None
+    if opt.get("preflight", True):
+        try:
+            from .preflight import preflight
+            pre = preflight(project)
+            if verbose:
+                for w in pre["warnings"]:
+                    print(f"pre-flight warning: {w}")
+                for n in pre["notes"]:
+                    print(f"pre-flight: {n}")
+                e = pre.get("estimate") or {}
+                if e:
+                    what = ("run time at most about" if e.get("upper_bound") else "estimated run time")
+                    print(f"pre-flight: {what} {e['time_s']:.0f} s (range {e['time_range_s'][0]:.0f}-"
+                          f"{e['time_range_s'][1]:.0f} s), {e.get('linear_solver', 'direct')} solver memory about {e['memory_mb']:.0f} MB")
+        except Exception as exc:                          # the checks must never stop a run
+            pre = {"warnings": [], "notes": [f"pre-flight checks skipped: {exc}"], "estimate": {}}
+    if pre is not None and pre.get("singular"):           # nothing to optimise: stop with a clear message
+        msg = pre["warnings"][-1]
+        raise RunError({"code": "singular", "message": msg.split(". ")[0] + ".",
+                        "advice": "Add supports (boundary_conditions) so that every piece of the part is held "
+                                  "in all directions (in 3D: three translations and three rotations).",
+                        "detail": msg}, [])
+    max_retry = int(opt.get("retry", 2))
+    if pre is not None and (pre.get("stress") or {}).get("unattainable"):
+        max_retry = 0             # the limit is exceeded even by the solid part: retries cannot help
+    attempts, best, used = [], None, []
+    current, label = project, "as specified"
+    for k in range(max_retry + 1):
+        d = outdir if k == 0 else os.path.join(outdir, "attempts", str(k + 1))
+        t = time.perf_counter()
+        try:
+            s = _run_once(current, d, verbose)
+            r = s["results"]
+            viol = diagnose.violation(r) if "constraints" in r else 0.0
+            if viol > 0:
+                diag = diagnose.explain_infeasible(r)
+                outcome = f"infeasible (largest violation {100 * viol:.1f}%)"
+            else:
+                diag, outcome = None, "ok"
+            att = {"label": label, "outcome": outcome, "time_s": round(time.perf_counter() - t, 1), "dir": d}
+            if best is None or viol < best[0]:
+                best = (viol, s, d, k)
+        except Exception as exc:                          # noqa: BLE001 - reported to the user
+            diag = diagnose.explain_error(exc)
+            att = {"label": label, "outcome": f"error: {diag['message']}", "time_s": round(time.perf_counter() - t, 1),
+                   "dir": d, "detail": diag["detail"]}
+        attempts.append(att)
+        used.append(label)
+        if diag is None:
+            break
+        if verbose:
+            print(f"attempt {k + 1} ({label}): {att['outcome']}")
+        nxt = diagnose.fallbacks(current, diag, used) if k < max_retry else []
+        if not nxt:
+            break
+        label, current = nxt[0]
+        if verbose:
+            print(f"retrying with {label}: {diag['advice']}")
+    if best is None:
+        raise RunError(diag, attempts)
+    viol, s, d, k = best
+    if d != outdir:                                       # the best design came from a retry: copy it
+        import shutil
+        for name in os.listdir(d):
+            src = os.path.join(d, name)
+            if os.path.isfile(src):
+                shutil.copy2(src, os.path.join(outdir, name))
+    r = s["results"]
+    r["attempts"] = [{kk: v for kk, v in a.items() if kk != "dir"} for a in attempts]
+    r["returned_attempt"] = k + 1
+    if pre is not None:
+        r["preflight"] = pre
+    if viol > 0:
+        r["diagnosis"] = diagnose.explain_infeasible(r)
+    io.write_json(os.path.join(outdir, "results.json"), s)
+    return s

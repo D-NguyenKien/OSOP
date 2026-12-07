@@ -56,6 +56,53 @@ def _size_callback(bg_mesh: Mesh, node_sizes: np.ndarray, k: int = 4):
     return cb
 
 
+def element_quality(mesh: Mesh) -> np.ndarray:
+    """Shape quality of each simplex in [0, 1] (1 = equilateral, 0 = degenerate): the
+    normalised mean-ratio measure, triangles 4 sqrt(3) A / sum(l^2) and tetrahedra
+    12 (3 V)^(2/3) / sum(l^2), computed on the corner nodes. Other element types get 1."""
+    lin = mesh.linear()
+    el = lin.corner_elements
+    X = mesh.nodes[el]
+    k = el.shape[1]
+    if lin.etype not in ("tri3", "tet4"):
+        return np.ones(mesh.n_elements)
+    pairs = [(i, j) for i in range(k) for j in range(i + 1, k)]
+    l2 = sum(((X[:, i] - X[:, j]) ** 2).sum(axis=1) for i, j in pairs)
+    D = X[:, 1:] - X[:, [0]]
+    if lin.etype == "tri3":
+        a = 0.5 * np.abs(D[:, 0, 0] * D[:, 1, 1] - D[:, 0, 1] * D[:, 1, 0])
+        q = 4.0 * np.sqrt(3.0) * a / l2
+    else:
+        v = np.abs(np.linalg.det(D)) / 6.0
+        q = 12.0 * (3.0 * v) ** (2.0 / 3.0) / l2
+    return np.clip(q, 0.0, 1.0)
+
+
+def quality_summary(mesh: Mesh, poor: float = 0.1) -> dict:
+    """``{"q_min", "q_mean", "n_poor"}`` of :func:`element_quality` (poor: q below ``poor``)."""
+    q = element_quality(mesh)
+    return {"q_min": float(q.min()), "q_mean": float(q.mean()), "n_poor": int((q < poor).sum())}
+
+
+def _repair_poor_tets(threshold: float = 0.1, passes: int = 2):
+    """Run Gmsh's optimisers again while some tetrahedra have a scaled Jacobian (minSICN)
+    below ``threshold`` (slivers left by the first pass)."""
+    for _ in range(passes):
+        try:
+            _, tags, _ = gmsh.model.mesh.getElements(3)
+            tags = np.concatenate([np.asarray(t) for t in tags]) if len(tags) else np.zeros(0)
+            if not len(tags):
+                return
+            q = np.asarray(gmsh.model.mesh.getElementQualities(tags.astype(np.int64).tolist(), "minSICN"))
+        except Exception:  # older Gmsh without element qualities
+            return
+        if q.min() >= threshold:
+            return
+        gmsh.option.setNumber("Mesh.OptimizeThreshold", max(threshold, 0.3))
+        gmsh.model.mesh.optimize("", force=True)
+        gmsh.model.mesh.optimize("Netgen", force=True)
+
+
 def _gmsh_permutation(gmsh_type: int, etype: str) -> np.ndarray:
     """perm such that osop_connectivity = gmsh_connectivity[:, perm] (matched by reference
     coordinates; Gmsh and VTK/CalculiX differ in the tet10 edge order)."""
@@ -185,11 +232,18 @@ def generate(spec: dict, h: float, *, quad: bool = False, refine: list | None = 
         for name, tags in groups["regions"].items():
             if tags:
                 gmsh.model.addPhysicalGroup(dim, tags, name=name)
+        if dim == 3 and not quad:
+            opt("Mesh.Optimize", 1)              # Gmsh tetrahedron optimiser (default on)
+            opt("Mesh.OptimizeThreshold", 0.3)   # ... also for moderately poor elements
+            if size_field is not None:           # graded (adaptive) meshes: Netgen optimiser too
+                opt("Mesh.OptimizeNetgen", 1)
         try:
             gmsh.model.mesh.generate(dim)
         finally:
             if size_cb is not None:
                 gmsh.model.mesh.removeSizeCallback()
+        if dim == 3 and not quad:
+            _repair_poor_tets()
         if order == 2:
             opt("Mesh.SecondOrderIncomplete", 1 if quad and serendipity else 0)
             gmsh.model.mesh.setOrder(2)

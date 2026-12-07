@@ -18,7 +18,7 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
 | **Affiliation** | School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam |
 | **Email** | d.nguyenkien@haui.edu.vn or nkdung@hotmail.com |
 | **ORCID** | [0000-0002-6406-1158](https://orcid.org/0000-0002-6406-1158) |
-| **Version** | 0.11.0 (development version) |
+| **Version** | 0.12.0 |
 | **Copyright** | © 2026 D. Nguyen Kien |
 | **License** | MIT – see [LICENSE](LICENSE) |
 
@@ -33,7 +33,7 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
 - **CAD and meshing.** Parametric geometry on the OpenCASCADE kernel, STEP/IGES/BREP import and STEP export, and 2D/3D meshing with Gmsh: linear (tri3, quad4, tet4, hex8) and quadratic (tri6, tet10, quad8, quad9, hex20) elements, with curved mid-nodes on the CAD geometry. Supports local refinement and background size fields.
 - **Verified FEM.** Linear elastostatics with bar2, tri3, tri6, quad4, quad8, quad9, tet4, tet10, hex8 and hex20 elements (isoparametric), plane Euler–Bernoulli frames, and vectorised sparse assembly; modal analysis (consistent mass, shift-invert Lanczos) and linear buckling (geometric stiffness). Verified against analytical solutions (including higher-order patch tests and beam theory) and the CalculiX solver.
 - **Multiphysics and nonlinear analysis.** Steady and transient heat conduction (flux, convection, sources), thermal stress, structural dynamics (Newmark time integration, harmonic response with Rayleigh or structural damping), geometrically nonlinear hyperelasticity (total Lagrangian, neo-Hookean) and J2 plasticity (return mapping, consistent tangent), each verified against analytical solutions.
-- **Large models.** Conjugate gradients with an algebraic multigrid preconditioner (pyamg, optional) or PETSc (optional) for 3D models above 1e5 DOF.
+- **Large models.** The optimization loops keep one linear solver for the whole run: factorizations are reused for adjoint solves and multigrid hierarchies across iterations. Solvers: SuperLU, Intel MKL PARDISO (multithreaded, optional), CG with algebraic multigrid (PETSc GAMG or pyamg, optional), chosen automatically by model size. With `mpiexec`, PETSc assembles and solves the stiffness matrix in parallel over MPI ranks. See [Linear solvers and large models](docs/user-guide/solvers.md).
 - **Optimization methods:**
   - topology optimization (SIMP + density filter, optional Heaviside projection with β-continuation) with the Optimality Criteria, and bi-directional evolutionary structural optimization (BESO, soft-kill), on any mesh, 2D or 3D, for one or **several load cases**;
   - **stress-based** topology optimization (BESO, p-norm von Mises stress with adjoint sensitivities) and **frequency** topology optimization (maximum fundamental eigenfrequency, SIMP), in 2D and 3D;
@@ -41,6 +41,7 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
   - sizing optimization of trusses and **plane frames** (SLSQP with analytic sensitivities);
   - shape optimization by radial-basis-function (RBF) mesh morphing with **adjoint** gradients.
 - **Adaptive Structural Optimization (on by default).** Topology optimization runs on an adaptive mesh unless `"adaptive": false` (or `osop run --no-adaptive`) asks for a uniform one. The ZZ error estimator and the density-gradient indicator drive remeshing of the CAD geometry inside the topology optimization loop (compliance, frequency and IPOPT with stress constraints), in 2D and 3D, with design-field transfer and volume preservation. Error-driven adaptive analysis is also available on its own, with linear or quadratic elements (superconvergent patch recovery).
+- **Reliability.** Before a topology optimization starts, pre-flight checks warn about stress limits that cannot be met, stress singularities at sharp corners or point loads, supports that leave the part free to move, and the expected run time and memory. A failed or infeasible run is retried with fallbacks (MMA, uniform mesh, GCMMA, coarser mesh) and explained in plain words. Adaptive 3D remeshing limits the size gradation and optimises the element quality. A robustness test matrix (3D parts, including a STEP file, × methods × constraints) measures the success rate and run time.
 - **Design export.** Optimized topology designs are exported as STEP (2D: extruded solid with B-spline edges; 3D: faceted solid) and as closed, consistently oriented STL for CAD and 3D printing, with a volume-preserving threshold and smoothing. Exported files can be meshed again and re-analysed.
 - **Benchmark Hub.** Standard problems with pass/fail criteria and a reproducibility record for every run (versions, parameters, timings).
 - **Automation.** JSON project files with validation, a command-line interface and a Python API.
@@ -214,8 +215,9 @@ All 39 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 | `osop/fem/` | elements, sparse assembly, loads, solvers, post-processing, modal and buckling analysis, plane frames |
 | `osop/opt/` | topology (SIMP-OC, Heaviside projection; BESO; load cases; IPOPT/SLSQP with several constraints), stress, frequency and buckling topology, sizing (truss, frame), shape (RBF morphing, adjoint) |
 | `osop/amr/` | error estimation, marking, remeshing, field transfer, adaptive loops |
-| `osop/benchmarks/` | analytical solutions, benchmark definitions, provenance |
-| `osop/workflow.py`, `osop/cli.py` | project workflow, validation and command-line interface |
+| `osop/benchmarks/` | analytical solutions, benchmark definitions, provenance, robustness test matrix |
+| `osop/workflow.py`, `osop/cli.py` | project workflow, validation, automatic retries and command-line interface |
+| `osop/preflight.py`, `osop/diagnose.py` | pre-flight checks; plain-language diagnosis and fallbacks |
 | `osop/mcp_server.py` | MCP server for AI agents |
 | `osop/io.py`, `osop/viz.py` | VTU/JSON/CalculiX export, plotting |
 | `examples/` | ready-to-run project files |
@@ -228,20 +230,20 @@ All 39 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 - FreeCAD workbench (graphical user interface)
 - Level-set topology optimization
 - Buckling with several load cases; nonlinear (post-)buckling
-- A C++/PETSc back end for large models
+- A fully distributed back end for very large models (10⁶–10⁷ DOF and beyond): fully parallel PETSc topology optimization in the style of TopOpt_in_PETSc, or FEniCSx/MFEM as FEM core (see [Linear solvers and large models](docs/user-guide/solvers.md#roadmap-very-large-models))
 
 ## How to cite
 
 If you use OSOP in your research, please cite it. Citation metadata is provided in [`CITATION.cff`](CITATION.cff); GitHub's **"Cite this repository"** button exports it as APA or BibTeX.
 
-> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (Version 0.11.0) [Computer software].
+> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (Version 0.12.0) [Computer software].
 > https://github.com/D-NguyenKien/OSOP
 
 ```bibtex
 @software{NguyenKien_OSOP_2026,
   author  = {Nguyen Kien, D.},
   title   = {{OSOP - Open Structural Optimization Platform}},
-  version = {0.11.0},
+  version = {0.12.0},
   year    = {2026},
   url     = {https://github.com/D-NguyenKien/OSOP},
   license = {MIT}

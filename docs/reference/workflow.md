@@ -2,6 +2,10 @@
 
 ::: osop.workflow
 
+::: osop.preflight
+
+::: osop.diagnose
+
 ::: osop.io
 
 ::: osop.export

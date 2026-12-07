@@ -38,6 +38,9 @@ class Assembler:
         Ke = self.Ke0 if scale is None else self.Ke0 * np.asarray(scale)[:, None, None]
         K = sp.coo_matrix((Ke.ravel(), (self.rows, self.cols)), shape=(self.n, self.n)).tocsr()
         K.sum_duplicates()
+        # remember how the matrix was formed: the distributed solver (fem.mpi_solver) assembles
+        # it again in parallel from the element scale factors instead of moving the matrix
+        K._osop_asm, K._osop_scale = self, scale
         return K
 
 
@@ -184,6 +187,11 @@ def pyamg_available() -> bool:
         return False
 
 
+def _pardiso() -> bool:
+    from .linsolve import pardiso_available
+    return pardiso_available()
+
+
 def petsc_available() -> bool:
     try:
         from petsc4py import PETSc  # noqa: F401
@@ -192,7 +200,7 @@ def petsc_available() -> bool:
         return False
 
 
-SOLVERS = ("auto", "direct", "cg", "amg", "petsc")
+SOLVERS = ("auto", "direct", "superlu", "pardiso", "cg", "amg", "petsc")
 # above these numbers of free DOF, method "auto" switches from the sparse direct solver to
 # CG preconditioned by smoothed-aggregation AMG (fill-in of direct factorisation grows fast in 3D)
 AUTO_DIRECT_LIMIT = {2: 400_000, 3: 30_000}
@@ -271,6 +279,13 @@ def solve_system(K: sp.csr_matrix, F: np.ndarray, fixed: np.ndarray, values: np.
             method = "direct"
         else:
             method = "amg" if pyamg_available() else ("petsc" if petsc_available() else "direct")
+    from .linsolve import PARDISO_MIN
+    if method in ("superlu", "pardiso") or (method == "direct" and len(free) >= PARDISO_MIN and _pardiso()):
+        from .linsolve import LinearSolver
+        ls = LinearSolver("superlu" if method == "superlu" else "pardiso", nodes=nodes)
+        u = ls.solve(K, F, fixed, values)
+        info["method"] = ls.used
+        return u
     info["method"] = method
     B = None
     if method in ("amg", "petsc") and nodes is not None and nodes.size == n:

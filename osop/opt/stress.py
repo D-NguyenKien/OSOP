@@ -46,7 +46,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..fem.elements import element_B
-from ..fem.solver import Assembler, solve_system
+from ..fem.solver import Assembler
 from .beso import BESOOptions, beso_evolve
 from .topology import LoadStates, TopologyProblem
 
@@ -150,7 +150,7 @@ class StressModel:
             ge = np.einsum("e,es,st,etj->ej", wgt, s0, self.V, self.S)     # dPN/du_e
             rhs = np.zeros(len(u))
             np.add.at(rhs, self.asm.edofs, ge)
-            lam = solve_system(K, rhs, fixed, np.zeros(len(fixed)))        # adjoint
+            lam = self.loads.solver.solve(K, rhs, fixed)                  # adjoint (reuses the factor)
             gk = np.einsum("ei,eij,ej->e", lam[self.asm.edofs], self.asm.Ke0, ue)
             gcase = dexp - p * (1 - Emin) * x ** (p - 1) * gk
             out["grads"].append(gcase)
@@ -158,6 +158,18 @@ class StressModel:
             out["g_k"] += w * gk
         out["objective"] = float(sum(w * pn for (w, *_), pn in zip(self.loads.cases, out["pn"])))
         return out
+
+
+def loaded_elements(mesh, loads) -> np.ndarray:
+    """Elements with a node that carries an applied force (any load case). Stress-based BESO
+    keeps them solid: elements under a load often have a low stress, and removing them cuts
+    the load off the structure."""
+    dim = mesh.dim
+    hit = np.zeros(mesh.n_nodes, bool)
+    for _, F, _, _ in loads.cases:
+        f = np.abs(np.asarray(F)[: mesh.n_nodes * dim]).reshape(-1, dim).max(axis=1)
+        hit |= f > 1e-12 * max(f.max(), 1e-300)
+    return np.flatnonzero(hit[mesh.elements].any(axis=1))
 
 
 def run_stress_beso(problem: TopologyProblem, opts: StressOptions, callback=None) -> StressResult:
@@ -192,7 +204,11 @@ def run_stress_beso(problem: TopologyProblem, opts: StressOptions, callback=None
         vmax = max(float(vm[solid].max()) for vm in r["vm"])
         return J, alpha / v, {"pnorm_stress": pn, "max_von_mises": vmax, "compliance": c, "stress_weight": w}
 
-    solid, history, converged = beso_evolve(mesh, problem.passive_solid, problem.passive_void, opts,
+    keep = np.asarray(problem.passive_solid, int)
+    if opts.stress_weight > 0:                         # weight 0: plain compliance BESO
+        keep = np.union1d(keep, loaded_elements(mesh, model.loads))
+    keep = np.setdiff1d(keep, problem.passive_void)
+    solid, history, converged = beso_evolve(mesh, keep, problem.passive_void, opts,
                                             evaluate, "objective", callback,
                                             guard=None if opts.stress_weight == 0 else
                                             lambda a, b: b["compliance"] > opts.jump_tol * a["compliance"])

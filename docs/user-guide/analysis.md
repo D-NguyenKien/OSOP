@@ -37,7 +37,8 @@ OSOP solves linear elastostatics, \(K u = F\), with displacement-based elements 
 | `amg` | conjugate gradients preconditioned by smoothed-aggregation algebraic multigrid (pyamg), with the rigid body modes as near-null space | large 3D models; optional dependency `pip install osop[amg]` |
 | `petsc` | PETSc CG + GAMG through petsc4py | very large models; optional (petsc4py) |
 | `cg` | CG with a Jacobi preconditioner | low memory, slow convergence |
-| `auto` | `direct` below 4e5 free DOF in 2D and 3e4 in 3D, otherwise `amg` (or `petsc`) | |
+| `superlu`, `pardiso` | SuperLU; Intel MKL PARDISO (multithreaded, optional `pypardiso`) | `direct` is PARDISO above 2e4 free DOF when installed |
+| `auto` | `direct` below 4e5 free DOF in 2D and 3e4 in 3D, otherwise `amg` (or `petsc`) | for the solver used inside optimization loops, see [Linear solvers and large models](solvers.md) |
 
 On the `fem_large_model_solvers` benchmark (hex8 cantilever, 107 163 DOF), AMG-preconditioned CG converges in 19 iterations and solves in **5.0 s** (setup 2.8 s), against 357 s for the direct solver, with the same solution; PETSc CG + GAMG takes 5.4 s (20 iterations). In a project file, set `"solver": {"method": "amg"}`; the iteration counts appear in the results under `solver`.
 

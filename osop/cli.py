@@ -34,7 +34,21 @@ def cmd_run(a):
         elif not isinstance(o.get("adaptive"), dict):
             o["adaptive"] = True
     out = a.output or os.path.join("results", p["name"])
-    s = run_project(p, out, verbose=not a.quiet)
+    from .workflow import RunError
+    try:
+        s = run_project(p, out, verbose=not a.quiet)
+    except RunError as exc:
+        print(f"\nOSOP could not complete the run.\n{exc}", file=sys.stderr)
+        sys.exit(2)
+    r = s["results"]
+    for w in (r.get("preflight") or {}).get("warnings", []):
+        print(f"warning: {w}")
+    if len(r.get("attempts", [])) > 1:
+        for i, at in enumerate(r["attempts"], 1):
+            print(f"attempt {i} ({at['label']}): {at['outcome']}")
+        print(f"returned: attempt {r['returned_attempt']}")
+    if r.get("diagnosis"):
+        print(f"{r['diagnosis']['message']}\nWhat to do: {r['diagnosis']['advice']}")
     ad = s["results"].get("adaptive_mesh")
     if ad:
         print(f"adaptive mesh: {'ON' if ad['used'] else 'OFF'} - {ad['reason']}")
@@ -61,8 +75,12 @@ def cmd_mesh(a):
 
 def cmd_validate(a):
     from .workflow import load_project, validate_project
-    res = validate_project(load_project(a.project))
-    print(json.dumps(res, indent=2))
+    p = load_project(a.project)
+    res = validate_project(p)
+    if a.preflight and res["valid"] and (p.get("optimization") or {}).get("type") == "topology":
+        from .preflight import preflight
+        res["preflight"] = preflight(p)
+    print(json.dumps(res, indent=2, default=str))
     if not res["valid"]:
         sys.exit(1)
 
@@ -141,6 +159,13 @@ def cmd_bench(a):
 
 def main(argv=None):
     np.set_printoptions(precision=4, suppress=True)
+    from .fem import mpi_solver
+    if mpi_solver.mpi_size() > 1:
+        mpi_solver.init()
+        if mpi_solver.mpi_rank() > 0:
+            # under mpiexec: ranks > 0 only take part in the distributed linear solves of rank 0
+            mpi_solver.serve()
+            return 0
     from . import __author__, __copyright__, __version__, about
     ap = argparse.ArgumentParser(prog="osop", description="Open Structural Optimization Platform",
                                  epilog=f"Author: {__author__}. {__copyright__}. MIT License.")
@@ -185,6 +210,9 @@ def main(argv=None):
     e.set_defaults(fn=cmd_export)
     v = sub.add_parser("validate", help="check a project file without solving it")
     v.add_argument("project")
+    v.add_argument("--preflight", action="store_true",
+                   help="topology optimization: also run the pre-flight checks (stress limit, singularities, "
+                        "time and memory estimate)")
     v.set_defaults(fn=cmd_validate)
     mc = sub.add_parser("mcp", help="start the MCP server (stdio) for AI agents")
     mc.set_defaults(fn=cmd_mcp)

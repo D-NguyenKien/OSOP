@@ -349,7 +349,6 @@ class _Responses:
         gphys = wv * a["dvolume"]
         if wc != 0.0 and "u" in a:
             import scipy.sparse as sp
-            import scipy.sparse.linalg as spla
             p, Emin = o.penal, o.Emin
             dE = p * (1 - Emin) * xp ** (p - 1)
             d2E = p * (p - 1) * (1 - Emin) * xp ** (p - 2)
@@ -366,8 +365,7 @@ class _Responses:
                 cols = np.repeat(np.arange(ne), nd)
                 keep = rows >= 0
                 G = sp.csc_matrix((ge.ravel()[keep], (rows[keep], cols[keep])), shape=(len(free), ne))
-                lu = spla.splu(K[free][:, free].tocsc())
-                Z = lu.solve(G.toarray())
+                Z = self.loads.solver.solve_free(K, G.toarray(), fixed)
                 ce = np.einsum("ei,ei->e", ue, np.einsum("eij,ej->ei", asm.Ke0, ue))
                 H += w * wc * (2.0 * (G.T @ Z) - np.diag(d2E * ce))
             gphys = gphys + wc * a["dcompliance"]

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "osop"
-version = "0.11.0"
+version = "0.12.0"
 description = "OSOP - Open Structural Optimization Platform (CAD -> Mesh -> FEM -> Optimization -> AMR)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -30,6 +30,8 @@ mcp = ["mcp>=1.2"]
 ipopt = ["cyipopt>=1.4"]   # needs the Ipopt library (e.g. apt install coinor-libipopt-dev)
 amg = ["pyamg>=5.0"]       # algebraic multigrid preconditioner for large models (MIT)
 petsc = ["petsc4py>=3.20"] # PETSc solvers (builds PETSc when no wheel is available)
+pardiso = ["pypardiso>=0.4"] # Intel MKL PARDISO direct solver (x86-64)
+mpi = ["mpi4py>=3.1"]      # parallel runs: mpiexec -n N osop run ... with PETSc
 docs = ["mkdocs>=1.6", "mkdocs-material>=9.5", "mkdocstrings[python]>=0.26"]
 
 [project.scripts]

@@ -11,7 +11,8 @@ from __future__ import annotations
 import numpy as np
 
 from ..fem.buckling import GeometricStiffness, buckling_eigen
-from ..fem.solver import Assembler, assemble_loads, dirichlet_dofs, solve_system
+from ..fem.linsolve import LinearSolver
+from ..fem.solver import Assembler, assemble_loads, dirichlet_dofs
 from .topology import TopologyProblem
 
 
@@ -29,6 +30,7 @@ class BucklingModel:
         if np.any(self.values != 0):
             raise ValueError("buckling responses need homogeneous supports")
         self.nodes = mesh.nodes
+        self.solver = LinearSolver(nodes=mesh.nodes)
 
     def evaluate(self, xp: np.ndarray, n_modes: int = 4, gradient: bool = True) -> dict:
         p, Emin = self.penal, self.Emin
@@ -37,7 +39,7 @@ class BucklingModel:
         EG, dEG = xp ** p, p * xp ** (p - 1)
         a = self.asm
         K = a.K(EK)
-        u = solve_system(K, self.F, self.fixed, self.values)
+        u = self.solver.solve(K, self.F, self.fixed, self.values, slot=0)
         Ks0 = self.geo.element_matrices(u)                          # unit-scale prestress of u
         Kg = self._assemble(Ks0 * EG[:, None, None])
         lam, modes = buckling_eigen(K, Kg, self.fixed, n_modes)
@@ -53,7 +55,7 @@ class BucklingModel:
             b = self.geo.mode_work(phi) * EG[:, None]               # d(phi^T Kg phi)/du_e
             rhs = np.zeros(len(u))
             np.add.at(rhs, a.edofs, b)
-            w = solve_system(K, rhs, self.fixed, np.zeros(len(self.fixed)))
+            w = self.solver.solve(K, rhs, self.fixed)
             we = w[a.edofs]
             dmu = (-dEG * np.einsum("ei,eij,ej->e", pe, Ks0, pe)
                    + dEK * np.einsum("ei,eij,ej->e", we, a.Ke0, ue)
