@@ -124,7 +124,7 @@ The `thermal` section and each analysis are described in [Heat, dynamics and non
 | `eta` | 0.5 | projection threshold |
 | `ctol` | 5e-4 | with projection at `beta_max`: converged when the compliance over the last 10 iterations varies by less than this |
 | `passive_solid` / `passive_void` | [] | element set names that stay solid or void |
-| `adaptive` | – | turns on adaptive remeshing (SIMP, frequency objective, and `ipopt` / `slsqp`; not BESO); see [Adaptive mesh refinement](adaptive.md) |
+| `adaptive` | on | **adaptive mesh, on by default** (SIMP, frequency objective, `ipopt` / `slsqp`; triangles / tetrahedra). `false`: uniform mesh; `true` or `{cycles, iters_per_cycle, final_iters, h_min, h_max, ...}`: required / with options. BESO, `mesh.quad` and `mesh.order: 2` always use a uniform mesh. See [Adaptive mesh refinement](adaptive.md#adaptive-topology-optimization) |
 | `export` | – | `true` or `{formats, iso, smooth, min_part, thickness, mesh_size, splines}`: write the design as STEP / STL (all topology methods); see [Exporting designs](export.md) |
 
 With `"method": "beso"` the keys are:
@@ -183,7 +183,7 @@ With `"method": "ipopt"` or `"slsqp"`:
 | `scale` | 1 | extra factor on the automatically scaled functions |
 | `x0` | volume limit, else 0.5 | initial uniform density |
 | `hessian` | `"lbfgs"` | `"lbfgs"` (limited-memory quasi-Newton) or `"exact"` (IPOPT only; compliance and volume responses only; dense, slow on large meshes) |
-| `adaptive` | – | adaptive remeshing between optimizer runs, as for SIMP |
+| `adaptive` | on | adaptive remeshing between optimizer runs, as for SIMP (`false` for a uniform mesh) |
 | `passive_solid` / `passive_void`, `point_masses` | | as above |
 
 Results: `objective_value`, `constraints` (value, limit, satisfied), `feasible`, `volume_fraction`, `compliance`, `max_von_mises`, `frequencies`, `load_factors`, `solver_messages`, `history`.

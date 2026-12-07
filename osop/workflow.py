@@ -268,10 +268,66 @@ def _nlp_options(opt: dict, method: str):
 
 def _check_adaptive_topology(opt: dict, errors: list):
     from .amr.adapt import AdaptiveTopologyOptions
+    a = opt["adaptive"]
+    if isinstance(a, bool):
+        return
+    if not isinstance(a, dict):
+        errors.append("optimization.adaptive must be true, false or a dict of options")
+        return
     try:
-        AdaptiveTopologyOptions(**{k: v for k, v in opt["adaptive"].items()})
+        AdaptiveTopologyOptions(**{k: v for k, v in a.items() if k != "h0"})
     except (TypeError, ValueError) as exc:
         errors.append(f"invalid optimization.adaptive options: {exc}")
+
+
+def adaptive_setting(project: dict) -> dict:
+    """Adaptive mesh of a topology optimization (on by default).
+
+    ``optimization.adaptive``: missing (default) -> on wherever it is available, otherwise a
+    uniform mesh with the reason; ``false`` -> uniform mesh; ``true`` or a dict of options ->
+    on (an error if it is not available). Returns ``{"used": bool, "requested": "default" |
+    "on" | "off", "reason": str, "options": dict | None}``. By default the mesh size h is the
+    resolution of the design: the adaptive mesh starts at 2h (option h0), is refined down to h/2
+    along the design boundary and coarsened up to 4h in the void, in 3 cycles. With a dict of
+    options, h is the starting size (h_max = h, h_min = h/4 unless given)."""
+    opt = project.get("optimization") or {}
+    a = opt.get("adaptive", None)
+    requested = "default" if a is None else ("off" if a is False else "on")
+    if requested == "off":
+        return {"used": False, "requested": "off", "reason": "switched off (\"adaptive\": false)", "options": None}
+    ms = project.get("mesh", {})
+    objective, method = _topology_kind(opt)
+    why = None
+    if method == "beso":
+        why = "BESO (also used for the stress objective) runs on a fixed mesh; use 'simp' or 'ipopt' for an adaptive mesh"
+    elif ms.get("quad"):
+        why = "quadrilateral / hexahedral meshes are not adapted (mesh.quad); use triangles / tetrahedra"
+    elif ms.get("order", 1) != 1:
+        why = "the adaptive loop uses linear elements (mesh.order = 1)"
+    elif project.get("geometry", {}).get("type") in ("truss", "frame"):
+        why = "not a continuum geometry"
+    if why:
+        return {"used": False, "requested": requested, "reason": why, "options": None}
+    h = float(ms.get("h", 4.0))
+    if isinstance(a, dict):      # explicit options: the mesh size h is the starting size
+        o = {"h0": h, "h_max": h, "h_min": h / 4.0, **a}
+    else:                        # default: h is the resolution of the design; the adaptive mesh
+        # starts at 2h, is refined to h/2 along the design boundary and coarsened to 4h in the void
+        o = {"h0": 2.0 * h, "h_max": 4.0 * h, "h_min": 0.5 * h}
+    o.setdefault("cycles", 3)
+    if method == "simp" and "max_iter" in opt:
+        o.setdefault("final_iters", opt["max_iter"])
+    return {"used": True, "requested": requested,
+            "reason": "on by default (set \"adaptive\": false for a uniform mesh)" if requested == "default"
+            else "on", "options": o}
+
+
+def _h0(opt: dict) -> float:
+    return float(opt["adaptive"]["h0"])
+
+
+def _adaptive_kw(a: dict) -> dict:
+    return {k: v for k, v in a.items() if k != "h0"}
 
 
 def _topology_kind(opt: dict) -> tuple[str, str]:
@@ -334,7 +390,8 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
         if not isinstance(ms.get("serendipity", True), bool):
             errors.append("mesh.serendipity must be true (quad8/hex20) or false (quad9)")
         if (opt or {}).get("adaptive"):
-            errors.append("adaptive topology optimization uses linear elements: set mesh.order to 1")
+            errors.append("adaptive topology optimization uses linear elements: set mesh.order to 1, "
+                          "or \"adaptive\": false")
     if ("adaptive" in ms or (opt or {}).get("adaptive")) and ms.get("quad"):
         errors.append("adaptive refinement remeshes with triangles / tetrahedra: mesh.quad must be false")
     if "adaptive" in ms:
@@ -379,9 +436,9 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
                 if method != "beso":
                     errors.append("the stress objective is solved by BESO: use method 'beso'")
                 StressOptions(**{k: opt[k] for k in STRESS_KEYS if k in opt})
-                if "adaptive" in opt:
+                if opt.get("adaptive"):
                     errors.append("adaptive remeshing is not available with BESO: use method 'ipopt' for "
-                                  "stress problems with adaptive refinement")
+                                  "stress problems with adaptive refinement, or \"adaptive\": false")
             elif objective == "frequency":
                 from .opt.frequency import FrequencyOptions
                 if method != "simp":
@@ -396,15 +453,18 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
             elif method == "beso":
                 from .opt.beso import BESOOptions
                 BESOOptions(**{k: opt[k] for k in BESO_KEYS if k in opt})
-                if "adaptive" in opt:
-                    errors.append("adaptive remeshing is not available with BESO (use 'simp' or 'ipopt')")
+                if opt.get("adaptive"):
+                    errors.append("adaptive remeshing is not available with BESO (use 'simp' or 'ipopt', "
+                                  "or \"adaptive\": false)")
                 for k in ("projection", "filter", "move", "beta", "beta_max", "beta_interval", "eta"):
                     if k in opt:
                         warnings.append(f"option '{k}' is a SIMP option and is ignored by BESO")
             elif method == "simp":
                 from .opt.topology import SIMPOptions
                 SIMPOptions(**{k: opt[k] for k in SIMP_KEYS if k in opt})
-                if project.get("load_cases") and "adaptive" in opt:
+                if "adaptive" in opt:
+                    _check_adaptive_topology(opt, errors)
+                if project.get("load_cases") and opt.get("adaptive", True) is not False:
                     warnings.append("adaptive remeshing estimates the error of the first load case only")
             else:
                 errors.append(f"optimization.method must be one of {TOPOLOGY_METHODS}")
@@ -459,7 +519,11 @@ def validate_project(project: dict, mesh: Mesh | None = None) -> dict:
                 errors.append(f"point mass needs 'set' or 'at' with {mesh.dim} coordinates")
             if "mass" not in pm:
                 errors.append("point mass needs 'mass'")
-    return {"valid": not errors, "errors": errors, "warnings": warnings, "mesh": mesh.summary()}
+    out = {"valid": not errors, "errors": errors, "warnings": warnings, "mesh": mesh.summary()}
+    if opt is not None and opt.get("type") == "topology":
+        ad = adaptive_setting(project)
+        out["adaptive_mesh"] = {k: ad[k] for k in ("used", "reason")}
+    return out
 
 
 def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
@@ -541,6 +605,14 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
     elif opt["type"] == "topology":
         from .amr.adapt import AdaptiveTopologyOptions, adaptive_topology
         from .opt.topology import SIMPOptions, TopologyProblem, run_simp
+        ad = adaptive_setting(project)
+        if ad["requested"] == "on" and not ad["used"]:
+            raise ValueError(f"adaptive mesh requested but not available: {ad['reason']}")
+        opt = {k: v for k, v in opt.items() if k != "adaptive"}
+        if ad["used"]:
+            opt["adaptive"] = ad["options"]
+        results["adaptive_mesh"] = ad
+        step("adaptive mesh: " + ("ON" if ad["used"] else "OFF") + f" - {ad['reason']}")
         so = SIMPOptions(**{k: opt[k] for k in SIMP_KEYS if k in opt})
         pf = _passive_fn(opt)
         objective, method = _topology_kind(opt)
@@ -554,8 +626,8 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
             if "adaptive" in opt:
                 a = opt["adaptive"]
                 step(f"adaptive remeshing ({a.get('cycles', 3)} cycles)")
-                ao = AdaptiveTopologyOptions(method="nlp", nlp=no, **{**{"iters_per_cycle": 3}, **a})
-                out = adaptive_topology(project["geometry"], project.get("mesh", {}).get("h", 4.0), mat, lcf, pf,
+                ao = AdaptiveTopologyOptions(method="nlp", nlp=no, **{**{"iters_per_cycle": 3}, **_adaptive_kw(a)})
+                out = adaptive_topology(project["geometry"], _h0(opt), mat, lcf, pf,
                                         ao, verbose=verbose, weights=weights,
                                         point_masses_fn=lambda m: _point_masses(opt.get("point_masses"), m))
                 r = out["result"]
@@ -592,8 +664,8 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
             if "adaptive" in opt:
                 a = opt["adaptive"]
                 step(f"adaptive remeshing ({a.get('cycles', 3)} cycles)")
-                ao = AdaptiveTopologyOptions(method="frequency", frequency=fo, **a)
-                out = adaptive_topology(project["geometry"], project.get("mesh", {}).get("h", 4.0), mat, lcf, pf,
+                ao = AdaptiveTopologyOptions(method="frequency", frequency=fo, **_adaptive_kw(a))
+                out = adaptive_topology(project["geometry"], _h0(opt), mat, lcf, pf,
                                         ao, verbose=verbose,
                                         point_masses_fn=lambda m: _point_masses(opt.get("point_masses"), m))
                 r = out["result"]
@@ -613,8 +685,8 @@ def run_project(project: dict, outdir: str, verbose: bool = True) -> dict:
         elif "adaptive" in opt:
             a = opt["adaptive"]
             step(f"adaptive topology optimisation ({a.get('cycles', 3)} remeshing cycles)")
-            ao = AdaptiveTopologyOptions(simp=so, **{k: v for k, v in a.items()})
-            out = adaptive_topology(project["geometry"], project.get("mesh", {}).get("h", 4.0), mat, lcf, pf, ao,
+            ao = AdaptiveTopologyOptions(simp=so, **_adaptive_kw(a))
+            out = adaptive_topology(project["geometry"], _h0(opt), mat, lcf, pf, ao,
                                     verbose=verbose, weights=weights)
             r = out["result"]
             results["cycles"] = out["cycles"]

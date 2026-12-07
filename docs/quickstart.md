@@ -30,13 +30,16 @@ osop run examples/bracket_topology_adaptive.json -o results/bracket_topo
 
 The optimized layout is in `results/bracket_topo/design.png`, and the adapted mesh is in `final_mesh.png`.
 
+Topology optimization uses an adaptive mesh **by default**; the run log shows `adaptive mesh: ON`. For a uniform mesh, add `"adaptive": false` to `optimization`, or run `osop run <project> --no-adaptive`.
+
 Other ready-made projects are in `examples/`:
 
 | File | What it does |
 |---|---|
 | `bracket_fem.json` | 2D static analysis |
 | `bracket3d_fem.json` | 3D static analysis (tetrahedra) |
-| `bracket_topology_uniform.json` | topology optimization on a fixed mesh |
+| `bracket_topology_uniform.json` | topology optimization on a fixed mesh (`"adaptive": false`) |
+| `lbracket3d_adaptive.json` | 3D topology optimization on the default adaptive mesh, exported to STEP/STL (about 4 minutes) |
 | `bracket_topology_adaptive.json` | topology optimization with adaptive mesh refinement, design exported to STEP/STL |
 | `hole_shape_rbf.json` | RBF shape optimization of a hole |
 | `truss10_sizing.json` | minimum-weight sizing of a 10-bar truss |

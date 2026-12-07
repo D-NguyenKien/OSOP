@@ -52,15 +52,37 @@ In 2D the target sizes are passed to Gmsh as a background post-processing view. 
 
 ## Adaptive topology optimization
 
-Enable it in a project file with `optimization.adaptive`:
+**Topology optimization uses an adaptive mesh by default.** Nothing has to be added to the project file: the mesh is refined along the design boundary and where the FEM error is high, and coarsened in the void. To use a uniform mesh instead, switch it off:
+
+```json
+"optimization": {"type": "topology", "volfrac": 0.4, "rmin": 3.0, "adaptive": false}
+```
+
+or on the command line, without editing the file:
+
+```bash
+osop run project.json                 # adaptive mesh (default)
+osop run project.json --no-adaptive   # uniform mesh
+```
+
+| `optimization.adaptive` | Mesh |
+|---|---|
+| not given (default) | adaptive wherever it is available; otherwise uniform, and the run log and `results.json` (`adaptive_mesh`) say why |
+| `false` | uniform mesh of size `mesh.h` |
+| `true` or `{...}` | adaptive; an error if it is not available |
+
+With the default, `mesh.h` is the resolution of the design: the adaptive mesh starts at 2h, is refined down to h/2 along the design boundary and coarsened up to 4h in the void, in 3 cycles. `osop validate` reports the choice (`adaptive_mesh`). The adaptive mesh is **not available** with BESO (also used for the stress objective; use `"method": "ipopt"` with a stress constraint instead), with quadrilateral or hexahedral meshes (`mesh.quad`) and with quadratic elements (`mesh.order: 2`); these run on a uniform mesh.
+
+Options, given as a dict (`mesh.h` is then the starting size):
 
 | Key | Default | Description |
 |---|---|---|
+| `h0` | h | size of the first mesh (default mode: 2h) |
 | `cycles` | 3 | remeshing cycles |
 | `method` | from the project | `simp` (OC), `frequency` (OC, frequency objective) or `nlp` (IPOPT/SLSQP); set automatically from `optimization` |
 | `iters_per_cycle` | 25 | iterations between remeshes (for `nlp`: outer loops if ≤ 10, otherwise 3) |
 | `final_iters` | 150 | iterations on the final mesh |
-| `h_min`, `h_max` | 0.5, 4.0 | size limits |
+| `h_min`, `h_max` | h/4, h | size limits (default mode without a dict: h/2, 4h) |
 | `theta_error` | 0.5 | Dörfler fraction: the elements carrying this share of the total error are refined |
 | `grad_threshold` | 0.15 | refine elements where the density jumps by more than this to a neighbour |
 | `void_threshold` | 0.05 | coarsen elements with density below this |
@@ -72,7 +94,17 @@ After each remesh:
 
 ![adaptive topology](../benchmarks/amr_bracket.png)
 
-Adaptive topology optimization also runs on 3D geometries (tet4); the same options apply.
+Adaptive topology optimization also runs on 3D geometries (tet4); the same options apply. The example `examples/lbracket3d_adaptive.json` uses the default adaptive mesh (h = 4: start 8, refined to 2), and `examples/lbracket3d_uniform.json` the same problem on a uniform mesh of size 2:
+
+| 3D L-bracket (SIMP + projection, V = 0.4) | Final mesh | Compliance | Time |
+|---|---|---|---|
+| adaptive mesh (default) | 29 792 tet4, 20 922 DOF | **2.887** | 227 s |
+| uniform mesh, h = 2 | 39 147 tet4, 26 592 DOF | 2.895 | 271 s |
+
+The adaptive design is as stiff with 21% fewer DOF. The gain is smaller than in 2D because the bracket is thin (10 mm), so most of it lies close to a surface of the design. Both designs are exported to STEP and STL; their cut faces show the facets of the tetrahedral mesh.
+
+![3D L-bracket on adaptive and uniform meshes](../figures/lbracket3d_adaptive.png)
+
 
 Benchmark `amr_topology_bracket`: compliance within 0.06% of a uniform design at the finest size, with 60% of its DOF and 2.8× faster.
 
@@ -81,7 +113,7 @@ Benchmark `amr_topology_bracket`: compliance within 0.06% of a uniform design at
 | Benchmark | Adaptive | Uniform mesh at `h_min` |
 |---|---|---|
 | `amr_topology_frequency` (beam with mid-span mass, max ω1) | ω1 = 2.486, 3068 DOF, 16 s | ω1 = 2.456, 7776 DOF, 53 s |
-| `amr_topology_stress` (L-bracket, IPOPT, V ≤ 0.5, vM ≤ 60) | c = 26.35, max vM 62.4, 5160 DOF, 96 s | c = 27.15, max vM 58.9, 7102 DOF, 157 s |
+| `amr_topology_stress` (L-bracket, IPOPT, V ≤ 0.5, vM ≤ 60) | c = 26.69, max vM 61.2, 5182 DOF, 90 s | c = 27.15, max vM 58.9, 7102 DOF, 153 s |
 
 ```json
 "optimization": {"type": "topology", "objective": "frequency", "volfrac": 0.5, "rmin": 0.3, "projection": true,
@@ -89,4 +121,15 @@ Benchmark `amr_topology_bracket`: compliance within 0.06% of a uniform design at
                  "adaptive": {"cycles": 3, "iters_per_cycle": 30, "final_iters": 150, "h_min": 0.05, "h_max": 0.2}}
 ```
 
-BESO does not support adaptive refinement.
+**3D with a stress constraint (IPOPT).** `examples/lbracket3d_stress_ipopt.json` minimizes the compliance of the 3D L-bracket with V ≤ 0.5 and max von Mises ≤ 8, on an adaptive mesh with one remeshing cycle (start 8, refined to 2.5); `--no-adaptive` runs the same problem on a uniform mesh of size 4:
+
+| 3D L-bracket, IPOPT, V ≤ 0.5, vM ≤ 8 | Final mesh | Compliance | Max von Mises | Time |
+|---|---|---|---|---|
+| adaptive mesh (1 cycle) | 7 180 tet4, 6 189 DOF | 2.375 | 6.94 | 237 s |
+| uniform mesh, h = 4 | 5 279 tet4, 4 743 DOF | **2.354** | 6.14 | **116 s** |
+
+![3D stress-constrained L-bracket](../figures/lbracket3d_stress_ipopt.png)
+
+Both designs meet the constraints, but here the adaptive mesh brings no gain: the design is no stiffer and the run takes twice as long, because every IPOPT stage restarts its continuation. With deeper refinement (two cycles, h_min = 2, 20 000 DOF) IPOPT stopped with a failed restoration phase on the final mesh, also when started from a uniform design, while the uniform 4743-DOF mesh converges. Stress-constrained IPOPT on strongly graded tetrahedral meshes is an open problem; use one cycle, or a uniform mesh, for 3D stress constraints.
+
+BESO does not support adaptive refinement; BESO runs use a uniform mesh.

@@ -2,6 +2,20 @@
 
 All notable changes to OSOP are listed here. Author: D. Nguyen Kien.
 
+## 0.10.0 – 2026-12-07
+
+### Changed
+- **Adaptive mesh on by default.** Topology optimization (SIMP, frequency objective, IPOPT / SLSQP) runs on an adaptive mesh unless `optimization.adaptive` is `false`. `mesh.h` is then the design resolution: the mesh starts at 2h, is refined to h/2 along the design boundary and coarsened to 4h in the void (3 cycles). Where the adaptive mesh is not available (BESO and the stress objective, `mesh.quad`, `mesh.order: 2`) the run uses a uniform mesh and says why. `true` or a dict of options requires it (`h0` sets the first mesh size).
+- The choice is shown in the run log (`adaptive mesh: ON/OFF - reason`), in `results.json` and in `osop validate` (`adaptive_mesh`).
+- `osop run --no-adaptive` / `--adaptive` switch it without editing the project file.
+- IPOPT starts a given initial design (for example a design transferred to a new mesh) strictly inside the bounds (0.01 … 0.99): the relaxed stress has an unbounded derivative at zero density.
+
+### Added
+- Examples `lbracket3d_adaptive` (3D, default adaptive mesh, export) and `lbracket3d_uniform` (same on a uniform mesh): compliance 2.887 with 20 922 DOF against 2.895 with 26 592 DOF.
+- Example `lbracket3d_stress_ipopt` (3D stress-constrained IPOPT on an adaptive mesh). It meets the constraints, but is not better than a uniform mesh; deeper refinement makes IPOPT fail (documented as an open problem).
+- Documentation: what the exported STEP files contain (figure), the 3D adaptive comparisons, `adaptive` defaults; scripts `examples/make_step_figure.py`, `examples/make_lbracket3d_figure.py`.
+- `bracket_topology_uniform` sets `"adaptive": false`.
+
 ## 0.9.0 – 2026-12-07
 
 ### Added

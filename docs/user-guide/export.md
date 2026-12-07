@@ -8,6 +8,21 @@ A topology optimization result is a density per element. OSOP turns it into geom
 | `design_2d.step` | 2D only: the planar face of the design | 2D CAD, re-analysis in OSOP (`cad_file` geometry) |
 | `design.stl` | closed, consistently oriented triangle surface (binary) | 3D printing (slicers), re-meshing (`stl_file` geometry) |
 
+## What the STEP file contains
+
+`design.step` is a text file in the ISO 10303-21 format (AP214, millimetres) with **one solid**, not a finite element mesh. CAD systems (FreeCAD, SolidWorks, CATIA, Fusion 360, …) open it directly.
+
+![Exported STEP files read back](../figures/step_files.png)
+
+| | 2D design (left: `bracket_topology_adaptive`) | 3D design (right: `lbracket3d_adaptive`) |
+|---|---|---|
+| Shape | the design extruded to the thickness | the iso-surface of the density design |
+| Edges and faces | B-spline curves along the optimized boundary, straight lines on the domain boundary; planar and ruled faces | planar triangles (`FACETED_BREP`), the same surface as `design.stl` |
+| In CAD | an ordinary solid: holes, fillets, cuts and dimensions can be added | opens, measures and meshes; feature-based editing needs re-modelling on top of it |
+| For 3D printing | use `design.stl` | use `design.stl` |
+
+The figure is made by `python examples/make_step_figure.py` from the two example runs.
+
 ## In a project file
 
 Add `export` to a topology optimization:

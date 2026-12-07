@@ -532,6 +532,9 @@ def _report(resp, z, opts):
     return a, rsp, float(val), cons
 
 
+X0_MARGIN = 0.01        # a given initial design is moved this far inside the bounds [0, 1]
+
+
 def run_nlp_topology(problem: TopologyProblem, opts: NLPOptions, point_masses=None,
                      x0: np.ndarray | None = None) -> NLPResult:
     """Density-based topology optimization with IPOPT (or SLSQP): any objective of OBJECTIVES
@@ -543,8 +546,9 @@ def run_nlp_topology(problem: TopologyProblem, opts: NLPOptions, point_masses=No
     resp = _Responses(problem, opts, point_masses)
     ne = resp.ne
     vol_lim = next((float(c["limit"]) for c in opts.constraints if c["type"] == "volume"), None)
-    if x0 is not None:                                                       # e.g. transferred design
-        x = np.clip(np.asarray(x0, float).copy(), 0.0, 1.0)
+    if x0 is not None:     # e.g. a design transferred to a new mesh: start strictly inside the
+        # bounds, because the relaxed stress x^q has an unbounded derivative at x = 0
+        x = np.clip(np.asarray(x0, float).copy(), X0_MARGIN, 1.0 - X0_MARGIN)
     else:
         x = np.full(ne, opts.x0 if opts.x0 is not None else (vol_lim if vol_lim is not None else 0.5))
     x[resp.dmap.solid], x[resp.dmap.void] = 1.0, 0.0

@@ -206,7 +206,7 @@
     "name": "amr_topology_stress",
     "group": "AMR",
     "status": "PASS",
-    "runtime_s": 254.046,
+    "runtime_s": 242.96,
     "criterion": "both designs feasible (max von Mises <= 60 with the 5% p-norm tolerance, V <= 0.5); adaptive compliance within 5% of the uniform design with < 85% of its DOF (quick: fewer DOF)"
   },
   {

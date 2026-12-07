@@ -1,0 +1,14 @@
+{
+  "name": "lbracket3d_stress_ipopt",
+  "description": "3D L-bracket (thickness 10): minimum compliance with a hard von Mises stress limit and a volume limit (SIMP, IPOPT, Heaviside projection) on an adaptive tetrahedral mesh (one remeshing cycle, start 8, refined to 2.5); needs cyipopt. With --no-adaptive: the same problem on a uniform mesh of size 4",
+  "geometry": {"type": "l_bracket_3d", "L": 100, "a": 40, "pad": 8, "T": 10},
+  "mesh": {"h": 4.0},
+  "material": {"E": 70000, "nu": 0.3},
+  "boundary_conditions": [{"set": "top", "components": [0, 1, 2]}],
+  "loads": [{"type": "force", "set": "load", "vector": [0, -100, 0]}],
+  "optimization": {"type": "topology", "method": "ipopt", "objective": "compliance",
+                   "constraints": [{"type": "volume", "limit": 0.5}, {"type": "stress", "limit": 8.0}],
+                   "rmin": 5.0, "projection": true, "beta_max": 8, "outer": 6, "passive_solid": ["pad"],
+                   "adaptive": {"cycles": 1, "iters_per_cycle": 3, "h0": 8.0, "h_min": 2.5, "h_max": 10.0},
+                   "export": true}
+}

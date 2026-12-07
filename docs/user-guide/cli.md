@@ -4,7 +4,7 @@ After installation the `osop` command is on your PATH. `osop --help` lists the s
 
 | Command | Purpose |
 |---|---|
-| `osop run PROJECT.json [-o OUTDIR] [-q]` | run a project (analysis or optimization) and write the results |
+| `osop run PROJECT.json [-o OUTDIR] [-q] [--no-adaptive \| --adaptive]` | run a project (analysis or optimization) and write the results. Topology optimization uses an adaptive mesh by default; `--no-adaptive` runs it on a uniform mesh, `--adaptive` requires the adaptive mesh |
 | `osop validate PROJECT.json` | check a project without solving it; exits with code 1 if it is invalid |
 | `osop mesh SPEC [-s SIZE] [--quad] [-o FILE]` | mesh a geometry spec (a JSON string or file); `FILE` ending in `.vtu` or `.png` |
 | `osop cad SPEC -o part.step` | export a parametric geometry to STEP or BREP |
@@ -22,6 +22,7 @@ osop run examples/bracket_topology_adaptive.json -o results/adaptive
 osop mesh '{"type": "bracket"}' -s 2 -o bracket.png
 osop cad '{"type": "bracket3d"}' -o bracket.step
 osop export results/adaptive -f stl    # printable STL of the optimized design
+osop run examples/bracket_topology_adaptive.json --no-adaptive   # same project on a uniform mesh
 osop bench run fem_patch_test opt_sizing_10bar -o bench
 osop bench run --quick          # all benchmarks, reduced sizes (as in CI)
 ```

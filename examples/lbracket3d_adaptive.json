@@ -1,0 +1,11 @@
+{
+  "name": "lbracket3d_adaptive",
+  "description": "3D L-bracket (thickness 10), minimum compliance with SIMP and Heaviside projection on the default adaptive tetrahedral mesh (h = 4: start 8, refined to 2 along the design boundary); design exported to STEP and STL",
+  "geometry": {"type": "l_bracket_3d", "L": 100, "a": 40, "pad": 8, "T": 10},
+  "mesh": {"h": 4.0},
+  "material": {"E": 70000, "nu": 0.3},
+  "boundary_conditions": [{"set": "top", "components": [0, 1, 2]}],
+  "loads": [{"type": "force", "set": "load", "vector": [0, -100, 0]}],
+  "optimization": {"type": "topology", "volfrac": 0.4, "rmin": 5.0, "projection": true, "max_iter": 100,
+                   "passive_solid": ["pad"], "export": true}
+}

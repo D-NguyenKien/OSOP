@@ -12,6 +12,9 @@ OSOP has four structural optimization methods. They share the same FEM core and 
 | **Truss sizing** (`sizing`) | bar cross-section areas | minimum weight / stress and displacement limits | SLSQP with analytic sensitivities |
 | **Frame sizing** (`frame_sizing`) | member section sizes | minimum weight / stress and displacement limits | SLSQP with analytic sensitivities |
 
+!!! tip "Adaptive mesh: on by default"
+    Topology optimization runs on an **adaptive mesh by default** (SIMP, frequency objective, IPOPT/SLSQP, on triangles and tetrahedra): fine along the design boundary, coarse in the void. Set `"adaptive": false` in `optimization`, or run `osop run project.json --no-adaptive`, for a uniform mesh. BESO and quadrilateral / hexahedral or quadratic meshes always use a uniform mesh. See [Adaptive topology optimization](adaptive.md#adaptive-topology-optimization).
+
 ## Topology optimization (SIMP)
 
 - **Interpolation:** \(E_e = E_{\min} + \tilde x_e^{p}(E_0 - E_{\min})\), with \(E_{\min} = 10^{-9}E_0\).
@@ -59,7 +62,7 @@ Ranking by energy *density* and accumulating element *volumes* make BESO valid o
                  "er": 0.02, "ar_max": 0.05, "rmin": 3.0}
 ```
 
-On the MBB beam BESO reaches a compliance within 0.2% of SIMP with Heaviside projection, in 61 instead of 162 iterations. Adaptive remeshing (`mesh.adaptive`) is available with SIMP only.
+On the MBB beam BESO reaches a compliance within 0.2% of SIMP with Heaviside projection, in 61 instead of 162 iterations. BESO runs on a uniform mesh: the adaptive mesh, which SIMP and IPOPT use by default, is not available with it.
 
 ![SIMP-OC, SIMP-OC with Heaviside projection and BESO](../benchmarks/mbb_beso_heaviside.png)
 

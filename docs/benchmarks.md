@@ -11,7 +11,7 @@ osop bench run fem_kirsch_plate -o bench_results
 
 Each benchmark writes `<name>.json` with metrics, the criterion, pass/fail and a provenance record. `summary.json` collects them all. The reference results of the current version are in `docs/benchmarks/`.
 
-## Results (full run, OSOP 0.9.0)
+## Results (full run, OSOP 0.10.0)
 
 | Group | Benchmark | Reference | Pass criterion | Status |
 |---|---|---|---|---|

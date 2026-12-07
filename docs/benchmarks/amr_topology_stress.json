@@ -1,14 +1,14 @@
 {
   "metrics": {
-    "compliance_adaptive": 26.345904642417075,
+    "compliance_adaptive": 26.688588264987523,
     "compliance_uniform": 27.14590680344897,
-    "max_von_mises_adaptive": 62.40868215349524,
+    "max_von_mises_adaptive": 61.150170161839945,
     "max_von_mises_uniform": 58.89479515573972,
     "stress_limit": 60.0,
-    "dofs_adaptive": 5160,
+    "dofs_adaptive": 5182,
     "dofs_uniform": 7102,
-    "runtime_adaptive_s": 96.21218232799947,
-    "runtime_uniform_s": 157.3557327560011,
+    "runtime_adaptive_s": 89.52975439599959,
+    "runtime_uniform_s": 152.96259513199948,
     "cycles": [
       {
         "cycle": 0,
@@ -22,59 +22,59 @@
         "max_von_mises": 47.68078050112639,
         "est_rel_error": 0.23315938563350136,
         "grayness": 0.02195925474726623,
-        "time_s": 2.686515500998212,
+        "time_s": 2.682601230000728,
         "refined": 367,
         "marked_error": 24,
         "marked_design": 361,
         "coarsened": 73,
-        "remesh_transfer_s": 0.06554727099864976
+        "remesh_transfer_s": 0.052256633999604674
       },
       {
         "cycle": 1,
         "n_elements": 2204,
         "n_dofs": 2338,
-        "iterations": 303,
-        "objective_value": 24.76336615667496,
+        "iterations": 285,
+        "objective_value": 24.780115013562458,
         "feasible": false,
-        "volume_fraction": 0.5021374649835143,
-        "compliance": 24.76336615667496,
-        "max_von_mises": 61.00918347602332,
-        "est_rel_error": 0.1279620579852968,
-        "grayness": 0.0754207579918307,
-        "time_s": 16.32724488399981,
-        "refined": 908,
-        "marked_error": 91,
-        "marked_design": 868,
-        "coarsened": 599,
-        "remesh_transfer_s": 0.12227975200221408
+        "volume_fraction": 0.5019508313957274,
+        "compliance": 24.780115013562458,
+        "max_von_mises": 61.14128473413845,
+        "est_rel_error": 0.12839794379502137,
+        "grayness": 0.07651735834391152,
+        "time_s": 13.618904967000162,
+        "refined": 918,
+        "marked_error": 92,
+        "marked_design": 877,
+        "coarsened": 598,
+        "remesh_transfer_s": 0.09362427300038689
       },
       {
         "cycle": 2,
-        "n_elements": 4971,
-        "n_dofs": 5160,
-        "iterations": 606,
-        "objective_value": 26.345904642417075,
+        "n_elements": 4992,
+        "n_dofs": 5182,
+        "iterations": 607,
+        "objective_value": 26.688588264987523,
         "feasible": true,
-        "volume_fraction": 0.49999941179944996,
-        "compliance": 26.345904642417075,
-        "max_von_mises": 62.40868215349524,
-        "est_rel_error": 0.08454553989811804,
-        "grayness": 0.13660612036395345,
-        "time_s": 76.86122312700172
+        "volume_fraction": 0.4999992074971158,
+        "compliance": 26.688588264987523,
+        "max_von_mises": 61.150170161839945,
+        "est_rel_error": 0.08483138505252853,
+        "grayness": 0.13875192174419548,
+        "time_s": 72.98090333100026
       }
     ]
   },
   "figures": [
-    "docs/benchmarks/amr_stress.png"
+    "/tmp/claude-0/s/210172170804/scratchpad/bstress/amr_stress.png"
   ],
   "passed": true,
   "criterion": "both designs feasible (max von Mises <= 60 with the 5% p-norm tolerance, V <= 0.5); adaptive compliance within 5% of the uniform design with < 85% of its DOF (quick: fewer DOF)",
   "name": "amr_topology_stress",
   "group": "AMR",
   "description": "Adaptive remeshing for stress-constrained topology optimization (IPOPT): L-bracket, minimum compliance with V <= 0.5 and max von Mises <= 60 (p-norm, Heaviside projection), 2 remeshing cycles (ZZ error + density gradient), against the same problem on a uniform mesh of the finest size.",
-  "runtime_s": 254.046,
+  "runtime_s": 242.96,
   "provenance": {
-    "osop_version": "0.8.0",
+    "osop_version": "0.10.0",
     "software_author": "D. Nguyen Kien",
     "copyright": "Copyright (c) 2026 D. Nguyen Kien",
     "license": "MIT",
@@ -83,11 +83,11 @@
     "scipy": "1.18.1",
     "gmsh": "4.15.2",
     "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
-    "timestamp": "2026-12-06T19:40:14",
+    "timestamp": "2026-12-07T04:46:35",
     "params": {
       "seed": 0,
       "level": "full"
     },
-    "git_commit": "32e8dc8"
+    "git_commit": "89dac3a"
   }
 }

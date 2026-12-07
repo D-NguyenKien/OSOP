@@ -1,0 +1,11 @@
+{
+  "name": "lbracket3d_uniform",
+  "description": "Same as lbracket3d_adaptive on a uniform tetrahedral mesh of size 2 (adaptive mesh switched off), for comparison",
+  "geometry": {"type": "l_bracket_3d", "L": 100, "a": 40, "pad": 8, "T": 10},
+  "mesh": {"h": 2.0},
+  "material": {"E": 70000, "nu": 0.3},
+  "boundary_conditions": [{"set": "top", "components": [0, 1, 2]}],
+  "loads": [{"type": "force", "set": "load", "vector": [0, -100, 0]}],
+  "optimization": {"type": "topology", "volfrac": 0.4, "rmin": 5.0, "projection": true, "max_iter": 100,
+                   "passive_solid": ["pad"], "adaptive": false, "export": true}
+}

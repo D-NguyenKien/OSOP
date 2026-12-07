@@ -18,7 +18,7 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
 | **Affiliation** | School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam |
 | **Email** | d.nguyenkien@haui.edu.vn or nkdung@hotmail.com |
 | **ORCID** | [0000-0002-6406-1158](https://orcid.org/0000-0002-6406-1158) |
-| **Version** | 0.9.0 (development version) |
+| **Version** | 0.10.0 (development version) |
 | **Copyright** | © 2026 D. Nguyen Kien |
 | **License** | MIT – see [LICENSE](LICENSE) |
 
@@ -40,7 +40,7 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
   - **gradient-based topology optimization with several constraints** through the open-source **IPOPT** optimizer (optional): any of compliance, volume, stress, frequency or **buckling** load factor as objective, with hard volume, compliance, stress, frequency and buckling constraints, a limited-memory or exact Hessian, in 2D and 3D;
   - sizing optimization of trusses and **plane frames** (SLSQP with analytic sensitivities);
   - shape optimization by radial-basis-function (RBF) mesh morphing with **adjoint** gradients.
-- **Adaptive Structural Optimization.** The ZZ error estimator and the density-gradient indicator drive remeshing of the CAD geometry inside the topology optimization loop (compliance, frequency and IPOPT with stress constraints), in 2D and 3D, with design-field transfer and volume preservation. Error-driven adaptive analysis is also available on its own, with linear or quadratic elements (superconvergent patch recovery).
+- **Adaptive Structural Optimization (on by default).** Topology optimization runs on an adaptive mesh unless `"adaptive": false` (or `osop run --no-adaptive`) asks for a uniform one. The ZZ error estimator and the density-gradient indicator drive remeshing of the CAD geometry inside the topology optimization loop (compliance, frequency and IPOPT with stress constraints), in 2D and 3D, with design-field transfer and volume preservation. Error-driven adaptive analysis is also available on its own, with linear or quadratic elements (superconvergent patch recovery).
 - **Design export.** Optimized topology designs are exported as STEP (2D: extruded solid with B-spline edges; 3D: faceted solid) and as closed, consistently oriented STL for CAD and 3D printing, with a volume-preserving threshold and smoothing. Exported files can be meshed again and re-analysed.
 - **Benchmark Hub.** Standard problems with pass/fail criteria and a reproducibility record for every run (versions, parameters, timings).
 - **Automation.** JSON project files with validation, a command-line interface and a Python API.
@@ -84,6 +84,8 @@ osop run examples/lbracket_stress_ipopt.json       # hard stress constraint with
 osop run examples/column_buckling.json             # linear buckling of a column (Euler load)
 osop run examples/column_buckling_ipopt.json       # buckling-constrained topology optimization (needs cyipopt)
 osop run examples/lbracket3d_stress.json           # 3D stress-based topology optimization
+osop run examples/lbracket3d_adaptive.json         # 3D topology optimization on the default adaptive mesh + STEP/STL (~4 min)
+osop run examples/bracket_topology_uniform.json --no-adaptive  # switch the adaptive mesh off
 osop run examples/beam_frequency_adaptive.json     # adaptive frequency topology optimization
 osop cad examples/bracket_cad.json -o bracket.step # export parametric geometry to STEP
 osop export results/bracket_topology_heaviside     # export an optimized design to STEP and STL
@@ -230,14 +232,14 @@ All 37 benchmarks pass. Details and figures are in [`docs/TECHNICAL_REPORT.md`](
 
 If you use OSOP in your research, please cite it. Citation metadata is provided in [`CITATION.cff`](CITATION.cff); GitHub's **"Cite this repository"** button exports it as APA or BibTeX.
 
-> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (Version 0.9.0) [Computer software].
+> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (Version 0.10.0) [Computer software].
 > https://github.com/D-NguyenKien/OSOP
 
 ```bibtex
 @software{NguyenKien_OSOP_2026,
   author  = {Nguyen Kien, D.},
   title   = {{OSOP - Open Structural Optimization Platform}},
-  version = {0.9.0},
+  version = {0.10.0},
   year    = {2026},
   url     = {https://github.com/D-NguyenKien/OSOP},
   license = {MIT}

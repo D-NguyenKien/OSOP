@@ -27,8 +27,17 @@ def _json_or_file(s: str) -> dict:
 def cmd_run(a):
     from .workflow import load_project, run_project
     p = load_project(a.project)
+    if getattr(a, "adaptive", None) is not None and (p.get("optimization") or {}).get("type") == "topology":
+        o = p["optimization"]
+        if a.adaptive is False:
+            o["adaptive"] = False
+        elif not isinstance(o.get("adaptive"), dict):
+            o["adaptive"] = True
     out = a.output or os.path.join("results", p["name"])
     s = run_project(p, out, verbose=not a.quiet)
+    ad = s["results"].get("adaptive_mesh")
+    if ad:
+        print(f"adaptive mesh: {'ON' if ad['used'] else 'OFF'} - {ad['reason']}")
     from .io import NumpyEncoder
     short = {k: v for k, v in s["results"].items() if not isinstance(v, (list, dict, np.ndarray))}
     print(json.dumps(short, indent=2, cls=NumpyEncoder))
@@ -141,6 +150,11 @@ def main(argv=None):
     r.add_argument("project")
     r.add_argument("-o", "--output")
     r.add_argument("-q", "--quiet", action="store_true")
+    ad = r.add_mutually_exclusive_group()
+    ad.add_argument("--no-adaptive", dest="adaptive", action="store_false", default=None,
+                    help="topology optimization on a uniform mesh (default: adaptive mesh where available)")
+    ad.add_argument("--adaptive", dest="adaptive", action="store_true",
+                    help="require the adaptive mesh (an error where it is not available)")
     r.set_defaults(fn=cmd_run)
     m = sub.add_parser("mesh", help="mesh a geometry spec (JSON file or string)")
     m.add_argument("spec")
