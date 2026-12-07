@@ -100,8 +100,14 @@ def test_nlopt_cross_check():
 
     opt.set_min_objective(obj)
     opt.add_inequality_constraint(con, 1e-10)
-    opt.set_xtol_rel(1e-10)
+    # Near the optimum, rounding makes x move by more than 1e-10 (relative) from one
+    # iteration to the next, so a tight xtol alone is never met and NLopt runs forever.
+    # Stop on x, on f, or after a bounded number of evaluations.
+    opt.set_xtol_rel(1e-8)
+    opt.set_ftol_rel(1e-12)
+    opt.set_maxeval(500)
     xn = opt.optimize(np.full(5, 5.0))
+    assert opt.last_optimum_value() == pytest.approx(1.33996, abs=1e-4)
     r = mma_minimize(cantilever, np.full(5, 5.0), np.ones(5), np.full(5, 10.0), 1, xtol=1e-8, ftol=1e-12)
     assert np.allclose(r["x"], xn, rtol=1e-4)
 
