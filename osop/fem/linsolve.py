@@ -34,10 +34,12 @@ METHODS = ("auto", "direct", "superlu", "pardiso", "amg", "petsc", "cg")
 # "petsc" under mpiexec with more than one rank is the distributed solver of fem.mpi_solver
 # above these numbers of free DOF, "auto" uses an AMG-preconditioned iterative solver; with
 # PARDISO installed the direct solver stays efficient to larger 3D models (measured, see the
-# technical report). PARDISO's threads pay off above PARDISO_MIN free DOF; below, SuperLU.
+# technical report). For one solve, PARDISO's start-up pays off above PARDISO_MIN free DOF;
+# in an optimization loop, where its symbolic analysis is reused, above PARDISO_MIN_LOOP.
 AUTO_DIRECT_LIMIT = {2: 400_000, 3: 60_000}
 AUTO_DIRECT_LIMIT_PARDISO = {2: 2_000_000, 3: 300_000}
 PARDISO_MIN = 20_000
+PARDISO_MIN_LOOP = 4_000
 
 _DEFAULT = {"method": "auto", "rtol": 1e-8, "pc": "gamg"}
 
@@ -125,7 +127,7 @@ def report() -> dict:
     return out
 
 
-def resolve(method: str, n_free: int, dim: int) -> str:
+def resolve(method: str, n_free: int, dim: int, loop: bool = False) -> str:
     """The concrete method for 'auto' / 'direct'. Under MPI (more than one rank) 'auto' and
     'petsc' mean the distributed PETSc solver ('petsc-mpi')."""
     if method in ("auto", "petsc"):
@@ -143,7 +145,8 @@ def resolve(method: str, n_free: int, dim: int) -> str:
         else:
             method = "direct"
     if method == "direct":
-        method = "pardiso" if (pardiso_available() and n_free >= PARDISO_MIN) else "superlu"
+        method = "pardiso" if (pardiso_available() and n_free >= (PARDISO_MIN_LOOP if loop else PARDISO_MIN)) \
+            else "superlu"
     return method
 
 
@@ -156,18 +159,66 @@ class _SuperLU:
         return self.lu.solve(b)
 
 
-class _Pardiso:
-    """MKL PARDISO for a symmetric positive definite matrix (mtype 2, upper triangle)."""
+_BLAS_LIMITED = []
 
-    def __init__(self, A):
+
+def _limit_openblas():
+    """Run NumPy's OpenBLAS on one thread once PARDISO is used. Idle OpenBLAS threads keep
+    spinning after each dense operation and compete with MKL's threads: on 4 cores, a PARDISO
+    solve inside an eigenvalue iteration took 0.11 s instead of 0.01 s. The dense operations
+    of the optimizers are small, so one OpenBLAS thread costs nothing. Needs threadpoolctl."""
+    if _BLAS_LIMITED:
+        return
+    _BLAS_LIMITED.append(None)
+    try:
+        from threadpoolctl import ThreadpoolController
+        _BLAS_LIMITED[0] = ThreadpoolController().select(internal_api="openblas").limit(limits=1)
+    except Exception:
+        pass
+
+
+class _Pardiso:
+    """MKL PARDISO for a symmetric positive definite matrix (mtype 2, upper triangle).
+
+    The symbolic analysis (fill-reducing ordering) depends only on the sparsity pattern; it is
+    done once and kept, and a new matrix with the same pattern is only factorized numerically
+    (PARDISO phase 22). In an optimization loop this makes a factorization 10-30 times faster
+    than SuperLU's full factorization."""
+
+    def __init__(self, A=None, upper=None):
         import pypardiso
-        self.A = sp.triu(A, format="csr")
-        self.A.sort_indices()
+        _limit_openblas()
         self.ps = pypardiso.PyPardisoSolver(mtype=2)
-        self.ps.factorize(self.A)
+        self._pattern = None
+        self._raw = hasattr(self.ps, "_call_pardiso") and hasattr(self.ps, "set_phase")
+        if upper is None and A is not None:
+            upper = sp.triu(A, format="csr")
+            upper.sort_indices()
+        if upper is not None:
+            self.factor(upper)
+
+    def factor(self, upper):
+        """Numerical factorization of the upper triangle `upper` (canonical CSR)."""
+        self.A = upper
+        if not self._raw:                                  # public interface only
+            self.ps.factorize(upper)
+            return
+        same = (self._pattern is not None and
+                (self._pattern[0] is upper.indptr or (len(self._pattern[0]) == len(upper.indptr) and
+                 np.array_equal(self._pattern[0], upper.indptr) and np.array_equal(self._pattern[1], upper.indices))))
+        b = np.zeros((upper.shape[0], 1))
+        self.ps._check_A(upper)
+        self.ps.set_phase(22 if same else 12)              # numerical only / analysis + numerical
+        self.ps._call_pardiso(upper, b)
+        self._pattern = (upper.indptr, upper.indices)
 
     def solve(self, b, x0=None):
-        return self.ps.solve(self.A, np.ascontiguousarray(b, dtype=np.float64))
+        b = np.ascontiguousarray(b, dtype=np.float64)
+        if not self._raw:
+            return self.ps.solve(self.A, b)
+        self.ps.set_phase(33)
+        x = self.ps._call_pardiso(self.A, b if b.ndim == 2 else b[:, None])
+        return x if b.ndim == 2 else x[:, 0]
 
     def free(self):
         try:
@@ -294,6 +345,8 @@ class LinearSolver:
         self._petsc = {}
         self._x0 = {}                # (fixed key, slot) -> previous solution
         self._mpi = {}
+        self._sel = {}               # (fixed key, upper) -> entry selection of K[free][:, free]
+        self._pardiso = {}           # fixed key -> _Pardiso (keeps the symbolic analysis)
         self.used = None
         self.stats = {"setups": 0, "solves": 0, "iterations": 0, "t_setup": 0.0, "t_solve": 0.0}
         if "registry" in _DEFAULT:
@@ -305,6 +358,27 @@ class LinearSolver:
         f = np.asarray(fixed)
         return (len(f), hash(f.tobytes()))
 
+    def _extract(self, K, free, key, upper):
+        """K[free][:, free] (or its upper triangle) as canonical CSR. The positions of its
+        entries in K.data are computed once per sparsity pattern; matrices of one Assembler
+        share their index arrays, so later extractions are a single gather."""
+        K = K.tocsr()
+        ck = (key, upper)
+        c = self._sel.get(ck)
+        if c is None or not (c[0] is K.indices or (len(c[0]) == len(K.indices) and
+                                                   np.array_equal(c[0], K.indices) and
+                                                   np.array_equal(c[1], K.indptr))):
+            B = sp.csr_matrix((np.arange(1, K.nnz + 1, dtype=float), K.indices, K.indptr), shape=K.shape)
+            S = B[free][:, free]
+            if upper:
+                S = sp.triu(S, format="csr")
+            S = S.tocsr()
+            S.sort_indices()
+            c = (K.indices, K.indptr, S.data.astype(np.int64) - 1, S.indptr, S.indices)
+            self._sel[ck] = c
+        from .solver import _csr
+        return _csr(K.data[c[2]], c[4], c[3], len(free))
+
     def _backend(self, K, fixed):
         key = self._key(fixed)
         hit = self._fact.get(key)
@@ -314,20 +388,22 @@ class LinearSolver:
         mask = np.ones(n, bool)
         mask[fixed] = False
         free = np.flatnonzero(mask)
-        Kff = K[free][:, free].tocsr()
         dim = self.nodes.shape[1] if self.nodes is not None else 3
-        m = resolve(self.method, len(free), dim)
+        m = resolve(self.method, len(free), dim, loop=True)
         self.used = m
         t0 = time.perf_counter()
+        Kff = self._extract(K, free, key, upper=(m == "pardiso"))
         maxiter = max(1000, len(free) // 10)
         if m == "superlu":
             be = _SuperLU(Kff)
             self.stats["setups"] += 1
         elif m == "pardiso":
-            old = hit[2] if hit is not None else None
-            if isinstance(old, _Pardiso):
-                old.free()
-            be = _Pardiso(Kff)
+            # Kff is the upper triangle here; one PARDISO object per set of supports keeps the
+            # symbolic analysis of the pattern
+            be = self._pardiso.get(key)
+            if be is None:
+                be = self._pardiso[key] = _Pardiso()
+            be.factor(Kff)
             self.stats["setups"] += 1
         elif m == "cg":
             be = _CG(Kff, sp.diags(1.0 / Kff.diagonal()), self.rtol, 20 * len(free))

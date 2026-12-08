@@ -52,10 +52,16 @@ def nodal_average(mesh: Mesh, values: np.ndarray, weights: np.ndarray | None = N
     return out if values.ndim > 1 else out[:, 0]
 
 
+def element_quad(a: np.ndarray, Ke: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """a_e^T Ke_e b_e for each element (a, b: (ne, nedof); Ke: (ne, nedof, nedof)). Two
+    contractions instead of one three-operand einsum, which NumPy evaluates 4x slower."""
+    return np.einsum("ej,ej->e", np.einsum("eij,ej->ei", Ke, b), a)
+
+
 def element_strain_energy(Ke0: np.ndarray, edofs: np.ndarray, u: np.ndarray) -> np.ndarray:
     """u_e^T Ke0 u_e for each element (twice the strain energy of the unit-scaled element)."""
     ue = u[edofs]
-    return np.einsum("ei,eij,ej->e", ue, Ke0, ue)
+    return element_quad(ue, Ke0, ue)
 
 
 def summarize(mesh: Mesh, material: Material, res, scale=None) -> dict:

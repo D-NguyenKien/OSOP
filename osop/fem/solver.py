@@ -13,6 +13,16 @@ from ..model import DirichletBC, LoadCase, Material, Mesh, NodalLoad, PressureLo
 from .elements import element_dofs, element_stiffness
 
 
+def _csr(data, indices, indptr, n, m=None):
+    """CSR matrix on the given index arrays, without copying or checking them (canonical:
+    sorted indices, no duplicates). Matrices built this way share their pattern."""
+    A = sp.csr_matrix((n, n if m is None else m))
+    A.data, A.indices, A.indptr = data, indices, indptr
+    A.has_sorted_indices = True
+    A.has_canonical_format = True
+    return A
+
+
 class Assembler:
     """Caches element matrices and sparsity pattern for repeated assembly.
 
@@ -34,10 +44,32 @@ class Assembler:
         self.cols = np.tile(self.edofs.astype(idx), (1, nd)).ravel()
         self.n = mesh.n_dofs
 
+    def _pattern(self):
+        """CSR structure of the assembled matrix and, for every element-matrix entry, the index
+        of the matrix entry it adds to. Built once; every assembly is then one bincount."""
+        if getattr(self, "_csr", None) is None:
+            n = self.n
+            key = self.rows.astype(np.int64) * n + self.cols
+            uniq, inv = np.unique(key, return_inverse=True)
+            r = uniq // n
+            indptr = np.zeros(n + 1, np.int64)
+            np.add.at(indptr, r + 1, 1)
+            indptr = np.cumsum(indptr)
+            idx = np.int32 if len(uniq) < 2**31 - 1 and n < 2**31 - 1 else np.int64
+            self._csr = (indptr.astype(idx), (uniq % n).astype(idx), inv.astype(idx).ravel(), len(uniq))
+        return self._csr
+
+    def assemble(self, Ke: np.ndarray) -> sp.csr_matrix:
+        """Global matrix of element matrices Ke (ne, nedof, nedof) in the stiffness pattern
+        (canonical CSR: sorted indices, no duplicates). All matrices assembled by one
+        Assembler share the index arrays."""
+        indptr, indices, inv, nnz = self._pattern()
+        data = np.bincount(inv, weights=np.asarray(Ke, float).ravel(), minlength=nnz)
+        return _csr(data, indices, indptr, self.n)
+
     def K(self, scale: np.ndarray | None = None) -> sp.csr_matrix:
         Ke = self.Ke0 if scale is None else self.Ke0 * np.asarray(scale)[:, None, None]
-        K = sp.coo_matrix((Ke.ravel(), (self.rows, self.cols)), shape=(self.n, self.n)).tocsr()
-        K.sum_duplicates()
+        K = self.assemble(Ke)
         # remember how the matrix was formed: the distributed solver (fem.mpi_solver) assembles
         # it again in parallel from the element scale factors instead of moving the matrix
         K._osop_asm, K._osop_scale = self, scale

@@ -150,12 +150,15 @@ def _outcome(res_path: str, proc: subprocess.CompletedProcess | None, timed_out:
             "q_min": min((c["q_min"] for c in r.get("cycles") or [] if "q_min" in c), default=None)}
 
 
-def run_case(case: dict, outdir: str, timeout: float) -> dict:
+def run_case(case: dict, outdir: str, timeout: float, threads: int = 2) -> dict:
     d = os.path.join(outdir, case["name"])
     os.makedirs(d, exist_ok=True)
     pf = os.path.join(d, "project.json")
     json.dump(case["project"], open(pf, "w"), indent=1)
-    env = {**os.environ, "OMP_NUM_THREADS": "2", "OPENBLAS_NUM_THREADS": "2", "MKL_NUM_THREADS": "2"}
+    # share the cores between the parallel jobs: more threads than cores make the threaded
+    # solvers (MKL PARDISO, OpenMP) wait for each other and run many times slower
+    n = str(max(1, int(threads)))
+    env = {**os.environ, "OMP_NUM_THREADS": n, "OPENBLAS_NUM_THREADS": n, "MKL_NUM_THREADS": n}
     t0 = time.perf_counter()
     try:
         proc = subprocess.run([sys.executable, "-m", "osop.cli", "run", pf, "-o", os.path.join(d, "out"), "-q"],
@@ -227,7 +230,8 @@ def main(argv=None):
     results = [done[c["name"]] for c in cases if c["name"] in done]
     todo = [c for c in cases if c["name"] not in done]
     with ThreadPoolExecutor(a.jobs) as ex:
-        for r in ex.map(lambda cs: run_case(cs, a.outdir, a.timeout), todo):
+        threads = max(1, (os.cpu_count() or 2) // max(1, a.jobs))
+        for r in ex.map(lambda cs: run_case(cs, a.outdir, a.timeout, threads), todo):
             print(f"{r['case']:45s} {r['outcome']:10s} {r['time_s']:7.1f} s {r.get('message', '')[:100]}", flush=True)
             with open(log, "a") as fh:
                 fh.write(json.dumps(r, default=str) + "\n")

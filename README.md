@@ -18,7 +18,7 @@ OSOP is developed by Dr. D. Nguyen Kien, a lecturer at the School of Mechanical 
 | **Affiliation** | School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam |
 | **Email** | d.nguyenkien@haui.edu.vn or nkdung@hotmail.com |
 | **ORCID** | [0000-0002-6406-1158](https://orcid.org/0000-0002-6406-1158) |
-| **Version** | 0.12.0 |
+| **Version** | 0.13.0 |
 | **Copyright** | © 2026 D. Nguyen Kien |
 | **License** | MIT – see [LICENSE](LICENSE) |
 
@@ -233,14 +233,14 @@ The planned work, with a checkbox per item, is in [ROADMAP.md](ROADMAP.md).
 
 If you use OSOP in your research, please cite it. Citation metadata is provided in [`CITATION.cff`](CITATION.cff); GitHub's **"Cite this repository"** button exports it as APA or BibTeX.
 
-> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (Version 0.12.0) [Computer software].
+> Nguyen Kien, D. (2026). *OSOP – Open Structural Optimization Platform* (Version 0.13.0) [Computer software].
 > https://github.com/D-NguyenKien/OSOP
 
 ```bibtex
 @software{NguyenKien_OSOP_2026,
   author  = {Nguyen Kien, D.},
   title   = {{OSOP - Open Structural Optimization Platform}},
-  version = {0.12.0},
+  version = {0.13.0},
   year    = {2026},
   url     = {https://github.com/D-NguyenKien/OSOP},
   license = {MIT}

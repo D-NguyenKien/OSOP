@@ -2,6 +2,25 @@
 
 All notable changes to OSOP are listed here. Author: D. Nguyen Kien.
 
+## 0.13.0 – 2026-12-08
+
+### Changed
+- **Faster constrained 3D topology optimization.** On the robustness matrix with the default mesh, 32 of 48 cases now end ok (0.11.0: 15) and 7 exceed 10 minutes (0.11.0: 30); the whole matrix takes 181 min instead of 334 min. The minimum-volume problem with a stress constraint on the 3D box runs in 161 s instead of 1 085 s, with the same result.
+- **PARDISO keeps its symbolic analysis** across the iterations of a run: each new matrix is only factorized numerically. 12 SIMP-like iterations at 63 285 DOF take 10.2 s (0.12.0: 74 s; PETSc GAMG: 42.8 s). In the optimization loops PARDISO is used from 4 000 free DOF (a single analysis: 20 000).
+- **Assembly into a fixed sparsity pattern:** the CSR structure and the position of every element-matrix entry are computed once; each assembly is one weighted sum. All matrices of a run share their index arrays, and the free-DOF submatrix is extracted with a precomputed gather.
+- **Eigenvalue solves (frequency, buckling) reuse the factorization** of K held by the run's solver and start from the modes of the previous design; buckling uses a Lanczos tolerance of 1e-10. A buckling evaluation of the 3D L-bracket (26 592 DOF) takes 1.6 s instead of 7.6 s, a frequency evaluation of the box 0.47 s instead of 2.1 s.
+- Element quadratic forms (u_e^T K_e v_e) and the stress adjoint loads use two-step contractions and `bincount` instead of three-operand `einsum` and `np.add.at` (4-6 times faster).
+- When PARDISO is used, NumPy's OpenBLAS runs on one thread (threadpoolctl): its idle threads slowed MKL's solves by up to ten times. The robustness matrix gives each parallel job its share of the cores.
+- **Pre-flight run-time estimate recalibrated:** for the gradient-based methods it times one evaluation of the run's own responses; on the robustness matrix the estimate is within 0.45-1.4 times the measured time for SIMP and the gradient-based methods (0.12.0: 2-3 times too high), and the range shown is ×/÷ 2.
+
+### Added
+- A pre-flight note for buckling problems with linear elements: the load factors fall as the mesh is refined (L-bracket, solid part: 1082 at h = 4, 708 at h = 1.5), so a design that meets the limit on a coarse mesh may not on a finer one.
+- `ROADMAP.md` with the planned work; release notes `docs/release-notes/v0.13.0.md`.
+- Tests: pattern assembly against COO assembly, PARDISO with new matrices of one pattern, eigenvalue solves with a borrowed factor and a warm start.
+
+### Known limits
+- The frequency objective (bound formulation) and the buckling constraint on adaptive 3D meshes still take more than 10 minutes on the robustness parts.
+
 ## 0.12.0 – 2026-12-07
 
 ### Added

@@ -35,7 +35,9 @@ from dataclasses import dataclass
 import numpy as np
 import scipy.sparse as sp
 
+from ..fem.linsolve import LinearSolver
 from ..fem.modal import MassAssembler, solve_eigen
+from ..fem.post import element_quad
 from ..fem.solver import Assembler, dirichlet_dofs
 from .topology import DensityMap, SIMPOptions, TopologyProblem
 
@@ -133,16 +135,23 @@ class FrequencyModel:
         if len(self.fixed) == 0:
             raise ValueError("frequency optimization needs supports (boundary conditions)")
         self.Madd = point_mass_matrix(mesh.n_dofs, mesh.dim, point_masses)
+        # the shift-invert eigensolver needs a direct factorization of K (PARDISO if installed)
+        self.solver = LinearSolver("direct", nodes=mesh.nodes)
+        self._modes = None
 
     def eigen(self, xp: np.ndarray, n_modes: int):
         E, dE, rho, drho = interpolation(xp, self.penal, self.Emin)
-        r = solve_eigen(self.asm.K(E), self.mas.M(rho) + self.Madd, self.fixed, n_modes)
+        K = self.asm.K(E)
+        prev = self._modes
+        r = solve_eigen(K, self.mas.M(rho) + self.Madd, self.fixed, n_modes, solver=self.solver,
+                        v0=None if prev is None or prev.shape[0] != K.shape[0] else prev.sum(axis=1))
+        self._modes = r.modes                                       # warm start of the next design
         return r, dE, drho
 
     def sensitivity(self, r, k: int, dE, drho) -> np.ndarray:
         pe = r.modes[self.asm.edofs, k]
-        return (dE * np.einsum("ei,eij,ej->e", pe, self.asm.Ke0, pe)
-                - r.eigenvalues[k] * drho * np.einsum("ei,eij,ej->e", pe, self.mas.Me0, pe))
+        return (dE * element_quad(pe, self.asm.Ke0, pe)
+                - r.eigenvalues[k] * drho * element_quad(pe, self.mas.Me0, pe))
 
 
 def run_frequency(problem: TopologyProblem, opts: FrequencyOptions, point_masses=None,

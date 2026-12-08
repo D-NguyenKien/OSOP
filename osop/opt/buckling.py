@@ -12,6 +12,7 @@ import numpy as np
 
 from ..fem.buckling import GeometricStiffness, buckling_eigen
 from ..fem.linsolve import LinearSolver
+from ..fem.post import element_quad
 from ..fem.solver import Assembler, assemble_loads, dirichlet_dofs
 from .topology import TopologyProblem
 
@@ -31,6 +32,7 @@ class BucklingModel:
             raise ValueError("buckling responses need homogeneous supports")
         self.nodes = mesh.nodes
         self.solver = LinearSolver(nodes=mesh.nodes)
+        self._modes = None
 
     def evaluate(self, xp: np.ndarray, n_modes: int = 4, gradient: bool = True) -> dict:
         p, Emin = self.penal, self.Emin
@@ -42,7 +44,10 @@ class BucklingModel:
         u = self.solver.solve(K, self.F, self.fixed, self.values, slot=0)
         Ks0 = self.geo.element_matrices(u)                          # unit-scale prestress of u
         Kg = self._assemble(Ks0 * EG[:, None, None])
-        lam, modes = buckling_eigen(K, Kg, self.fixed, n_modes)
+        lam, modes = buckling_eigen(K, Kg, self.fixed, n_modes, solver=self.solver,
+                                    v0=None if self._modes is None or len(self._modes) != len(u)
+                                    else self._modes.sum(axis=1))
+        self._modes = modes                                         # warm start of the next design
         out = {"load_factors": lam, "modes": modes, "u": u}
         if not gradient:
             return out
@@ -53,23 +58,18 @@ class BucklingModel:
             pe = phi[a.edofs]
             mu = 1.0 / lam[k]
             b = self.geo.mode_work(phi) * EG[:, None]               # d(phi^T Kg phi)/du_e
-            rhs = np.zeros(len(u))
-            np.add.at(rhs, a.edofs, b)
+            rhs = np.bincount(a.edofs.ravel(), weights=b.ravel(), minlength=len(u))
             w = self.solver.solve(K, rhs, self.fixed)
             we = w[a.edofs]
-            dmu = (-dEG * np.einsum("ei,eij,ej->e", pe, Ks0, pe)
-                   + dEK * np.einsum("ei,eij,ej->e", we, a.Ke0, ue)
-                   - mu * dEK * np.einsum("ei,eij,ej->e", pe, a.Ke0, pe))
+            dmu = (-dEG * element_quad(pe, Ks0, pe)
+                   + dEK * element_quad(we, a.Ke0, ue)
+                   - mu * dEK * element_quad(pe, a.Ke0, pe))
             grads.append(-lam[k] ** 2 * dmu)
         out["grads"] = grads
         return out
 
     def _assemble(self, Ke):
-        import scipy.sparse as sp
-        a = self.asm
-        Kg = sp.coo_matrix((Ke.ravel(), (a.rows, a.cols)), shape=(a.n, a.n)).tocsr()
-        Kg.sum_duplicates()
-        return Kg
+        return self.asm.assemble(Ke)
 
 
 def buckling_and_gradient(problem: TopologyProblem, xp: np.ndarray, mode: int = 0, penal: float = 3.0,

@@ -6,8 +6,10 @@ singularities, and how long and how much memory will the run take.
 the direct solver) and, for problems with a stress limit, runs a short compliance-only design
 on the same mesh. It returns plain-language warnings and estimates; nothing is changed.
 
-The estimates are rough (typically within a factor of 2-3): the number of iterations, the final
-adaptive mesh and the eigen-solver work are known only after the run.
+For the gradient-based methods the time of one iteration is measured with the run's own response
+model on the starting mesh. On the robustness matrix the run-time estimate was within a factor
+of 1.5 of the measured time for SIMP and the gradient-based methods (0.45-1.4); for OC with a
+frequency objective and for BESO it is an upper bound, since they usually stop early.
 """
 from __future__ import annotations
 
@@ -23,6 +25,16 @@ from .fem.solver import Assembler, assemble_loads, dirichlet_dofs
 # solves per optimizer iteration (one load case); the eigenvalue responses cost several
 # factorizations per iteration (shift-invert Lanczos), the adjoints of stress / buckling one more each
 _SOLVES = {"compliance": 1.0, "volume": 1.0, "stress": 2.0, "frequency": 3.0, "buckling": 8.0}
+# gradient-based methods: response evaluations per iteration (GCMMA's inner loops evaluate the
+# responses again) and growth of the evaluation time with the number of DOF
+NLP_EVALS_PER_ITER = {"mma": 1.0, "gcmma": 1.6, "ipopt": 1.3, "slsqp": 1.1}
+P_NLP = 1.0
+# share of the iteration limit (outer x inner_iter) the gradient-based runs used, fitted on the
+# robustness matrix (4 parts, 25 runs; measured / estimated time 0.64-1.53 for the static
+# responses): loops stop early when they converge. Bound formulations (frequency objective,
+# buckling) run to their limits; the frequency objective also costs more per iteration on the
+# refined meshes (mode switching), 1.5 matched the L-bracket and the three runs past 600 s.
+NLP_ITER_FRACTION = {"static": 0.57, "frequency_constraint": 0.4, "bound": 1.0, "frequency_objective": 1.5}
 
 
 def _facet_measure(nodes: np.ndarray, f: np.ndarray) -> float:
@@ -197,6 +209,30 @@ def _iterations(opt: dict, method: str, objective: str, adaptive: dict | None) -
     return inter, final
 
 
+def _time_nlp_iteration(project: dict, mesh, mat, lcs, opt: dict, method: str) -> float:
+    """Seconds of one evaluation of all responses and gradients of the gradient-based optimizer
+    (state, adjoint and eigenvalue solves, sensitivities, filter) on ``mesh``, measured with the
+    run's own response model: a first evaluation sets up the solvers, the second is timed."""
+    from .fem import linsolve
+    from .opt.gradient import _Responses
+    from .opt.topology import TopologyProblem
+    from .workflow import _nlp_options, _passive_fn, _point_masses, load_case_weights
+    no = _nlp_options({k: v for k, v in opt.items() if k != "adaptive"}, method)
+    s, v = _passive_fn(opt)(mesh)
+    prob = TopologyProblem(mesh, mat, lcs, s, v, None if no.objective == "frequency" else load_case_weights(project))
+    sv = project.get("solver", {})
+    with linsolve.configure(sv.get("method", "auto"), rtol=sv.get("rtol"), pc=sv.get("pc")):
+        resp = _Responses(prob, no, _point_masses(opt.get("point_masses"), mesh))
+        x = np.full(resp.n, 0.5)
+        if resp.bound:
+            x[-1] = 0.5
+        resp._scaled(x)
+        ts = time.perf_counter()
+        x[: resp.ne] = 0.45
+        resp._scaled(x)
+        return time.perf_counter() - ts
+
+
 def preflight(project: dict, mesh=None, quick_design: bool = True, budget_s: float = 60.0) -> dict:
     """Checks before a topology optimization. Returns ``{"warnings": [...], "notes": [...],
     "estimate": {...}, "stress": {...}}``; every warning is a sentence for the user."""
@@ -232,7 +268,7 @@ def preflight(project: dict, mesh=None, quick_design: bool = True, budget_s: flo
     # largest models, so the check must not insist on one)
     from .fem import linsolve
     sv = project.get("solver", {})
-    lmethod = linsolve.resolve(sv.get("method", "auto"), len(free), mesh.dim)
+    lmethod = linsolve.resolve(sv.get("method", "auto"), len(free), mesh.dim, loop=True)
     if lmethod == "petsc-mpi":
         lmethod = "petsc"
     try:
@@ -336,6 +372,13 @@ def preflight(project: dict, mesh=None, quick_design: bool = True, budget_s: flo
                 notes.append(f"The minimum-compliance design already meets the stress limit ({sc:.4g} <= {limit:.4g}): "
                              "the stress constraint will probably be inactive.")
 
+    # -- buckling with linear tetrahedra: the load factors converge slowly with the mesh
+    if ("buckling" in kinds or objective == "buckling") and mesh.etype in ("tet4", "tri3"):
+        notes.append("Buckling with linear elements: the load factors fall as the mesh is refined (on the "
+                     "robustness L-bracket, solid part: 1082 at h = 4, 762 at h = 2, 708 at h = 1.5). A design "
+                     "that meets the buckling limit on a coarse mesh may not meet it on a finer one; check the "
+                     "result with a finer mesh or quadratic elements (mesh.order 2).")
+
     # -- time and memory
     ad = adaptive_setting(project)
     a = ad["options"] if ad["used"] else None
@@ -346,7 +389,9 @@ def preflight(project: dict, mesh=None, quick_design: bool = True, budget_s: flo
     n_lc = len(lcs) if isinstance(lcs, (list, tuple)) else 1
     per *= n_lc
     h_mesh = float(project.get("mesh", {}).get("h", h))
-    p = 1.4 if mesh.dim == 3 else 1.2                     # growth of the direct-solver time with the DOF
+    # growth of the solve time with the DOF: SuperLU's fill grows fast in 3D; PARDISO (analysis
+    # reused) and the multigrid solvers grow almost linearly at the sizes of these runs
+    p = 1.4 if (mesh.dim == 3 and lmethod == "superlu" and not linsolve.pardiso_available()) else 1.0
     # Calibrated on measured runs (robustness matrix, examples): the final adaptive mesh has
     # about 1.5 (h / h_min)^(dim-1) times the DOF of the uniform mesh, the intermediate meshes
     # about 0.45 times that; besides the solves, an iteration costs about c_iter seconds per DOF
@@ -357,10 +402,29 @@ def preflight(project: dict, mesh=None, quick_design: bool = True, budget_s: flo
     else:
         grow = g_inter = 1.0
     nlp = method not in ("simp", "beso")
-    c_iter = (2e-5 if mesh.dim == 2 else 6e-5) * (2.0 if nlp else 0.2 if method == "beso" else 1.0)
+    c_iter = 2e-5 * (2.0 if nlp else 0.2 if method == "beso" else 1.0)
     dof = float(mesh.n_dofs)
 
+    t_eval = None
+    if nlp and t_solve * per < budget_s / 6:
+        # measure one evaluation of the run's own responses (solves, eigenvalues, adjoints,
+        # sensitivities, filter) instead of modelling it from the solve time
+        try:
+            t_eval = _time_nlp_iteration(project, mesh, mat, lcs, opt, method)
+        except Exception:
+            t_eval = None
+
     def t_iter(g):
+        if t_eval is not None:
+            if objective == "frequency":
+                frac = NLP_ITER_FRACTION["frequency_objective"]
+            elif objective == "buckling" or "buckling" in kinds:
+                frac = NLP_ITER_FRACTION["bound"]
+            elif "frequency" in kinds:
+                frac = NLP_ITER_FRACTION["frequency_constraint"]
+            else:
+                frac = NLP_ITER_FRACTION["static"]
+            return frac * NLP_EVALS_PER_ITER.get(method, 1.0) * t_eval * g ** P_NLP
         return per * t_solve * g ** p + c_iter * dof * g
 
     t_inter = inter * t_iter(g_inter)
@@ -369,9 +433,12 @@ def preflight(project: dict, mesh=None, quick_design: bool = True, budget_s: flo
     est_mem = mem_factor * grow ** 1.5
     avail = _available_memory()
     estimate = {"dof": int(mesh.n_dofs), "solve_s": round(t_solve, 4), "solves_per_iteration": per,
+                "evaluation_s": None if t_eval is None else round(t_eval, 4), "mesh_growth": round(grow, 3),
+                "mesh_growth_intermediate": round(g_inter, 3), "iterations_intermediate": int(inter),
+                "iterations_final": int(final),
                 "iterations": int(inter + final), "time_s": round(est_time, 1),
                 "upper_bound": not nlp,      # OC and BESO usually converge before the iteration limit
-                "time_range_s": [round(est_time / 2.5, 1), round(est_time * 2.5, 1)],
+                "time_range_s": [round(est_time / 2, 1), round(est_time * 2, 1)],
                 "memory_mb": round(est_mem / 2 ** 20, 1), "linear_solver": lmethod,
                 "available_memory_mb": None if avail is None else round(avail / 2 ** 20)}
     if avail is not None and est_mem > 0.7 * avail:
@@ -386,7 +453,7 @@ def preflight(project: dict, mesh=None, quick_design: bool = True, budget_s: flo
             tips.append('a uniform mesh ("adaptive": false) or fewer adaptive cycles')
         if nlp:
             tips.append('fewer outer loops ("outer") or fewer iterations ("inner_iter")')
-        warnings.append(f"Estimated run time {what} {_fmt(est_time)} (range {_fmt(est_time / 2.5)} to "
-                        f"{_fmt(est_time * 2.5)}). For a first look, use " + ", ".join(tips) + ".")
+        warnings.append(f"Estimated run time {what} {_fmt(est_time)} (range {_fmt(est_time / 2)} to "
+                        f"{_fmt(est_time * 2)}). For a first look, use " + ", ".join(tips) + ".")
     return {"warnings": warnings, "notes": notes, "estimate": estimate, "stress": stress,
             "time_s": round(time.perf_counter() - t0, 2)}

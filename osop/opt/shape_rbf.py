@@ -169,7 +169,7 @@ def solve_hole_shape(prob: HoleShapeProblem, maxiter: int = 60, delta_max: float
         s0 = np.einsum("esj,ej->es", S, ue)
         Vm = np.array([[1.0, -0.5, 0.0], [-0.5, 1.0, 0.0], [0.0, 0.0, 3.0]])
         dJ_dvm = J ** (1 - P) * vm ** (P - 1) / len(vm)
-        ge = np.einsum("e,es,st,etj->ej", dJ_dvm / np.maximum(vm, 1e-300), s0, Vm, S)
+        ge = np.einsum("et,etj->ej", ((dJ_dvm / np.maximum(vm, 1e-300))[:, None] * s0) @ Vm, S)
         rhs = np.zeros(len(u))
         np.add.at(rhs, element_dofs(m)[near_hole], ge)
         fixed, _ = dirichlet_dofs(m, lc.bcs)

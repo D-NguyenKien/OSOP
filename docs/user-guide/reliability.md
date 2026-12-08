@@ -12,7 +12,7 @@ Before every topology optimization, `osop run` analyses the solid part once (one
 | Stress limit attainable? | the limit is below the 99th-percentile von Mises stress of the **solid** part | warning; removing material can only raise the stress, so retries are skipped |
 | Stress limit vs. compliance design | the stress of the minimum-compliance design at the allowed volume | warning if a large reduction is needed, a note if the constraint will be active or inactive |
 | Stress singularities | the stress peak sits at a sharp re-entrant corner or edge, or next to a point load or point support | warning: the peak grows with mesh refinement and makes a stress limit mesh-dependent |
-| Time and memory | solve time × solves per iteration × iterations, with the growth of the adaptive mesh; direct-solver memory from the factor size | the estimate (with a range) in the log and in `results.json`; a warning above 15 minutes (with advice) or near the free memory |
+| Time and memory | gradient-based methods: one evaluation of the run's own responses is timed, × the expected iterations, with the growth of the adaptive mesh; OC and BESO: solve time × solves per iteration × iterations (an upper bound, they usually stop early); solver memory from the factor size or the multigrid estimate. On the robustness matrix the estimate was within a factor of 1.5 of the measured time for SIMP and the gradient-based methods | the estimate (with a range) in the log and in `results.json`; a warning above 15 minutes (with advice) or near the free memory |
 
 The checks never stop a run, except when the part is not held (the stiffness matrix would be singular). They are stored in `results.json` under `preflight`. To see them without running the optimization:
 

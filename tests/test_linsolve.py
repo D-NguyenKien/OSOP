@@ -71,6 +71,8 @@ def test_auto_resolution(monkeypatch):
     assert linsolve.resolve("direct", 10 ** 6, 3) == "superlu"
     monkeypatch.setattr(linsolve, "pardiso_available", lambda: True)
     assert linsolve.resolve("direct", 1000, 3) == "superlu"          # small: SuperLU is faster
+    assert linsolve.resolve("direct", 10_000, 3) == "superlu"
+    assert linsolve.resolve("direct", 10_000, 3, loop=True) == "pardiso"   # analysis reused
     assert linsolve.resolve("auto", 100_000, 3) == "pardiso"
     monkeypatch.setattr(linsolve, "petsc_available", lambda: True)
     assert linsolve.resolve("auto", 10 ** 6, 3) == "petsc"
@@ -153,3 +155,27 @@ def test_mpiexec_run_matches_serial(tmp_path):
                        capture_output=True, text=True, timeout=600)
     ser = json.loads((tmp_path / "ser" / "results.json").read_text())["results"]
     assert par["compliance"] == pytest.approx(ser["compliance"], rel=1e-6)
+
+
+def test_pattern_assembly_matches_coo():
+    import scipy.sparse as sp
+    m, asm, x, fixed, F = _box_system()
+    K = asm.K(x)
+    ref = sp.coo_matrix(((asm.Ke0 * x[:, None, None]).ravel(), (asm.rows, asm.cols)), shape=K.shape).tocsr()
+    assert abs(K - ref).max() <= 1e-12 * abs(ref).max()
+    assert asm.K(x * 2).indices is K.indices                 # one pattern shared by all matrices
+
+
+@pytest.mark.parametrize("method", ["superlu"] + (["pardiso"] if pardiso_available() else []))
+def test_new_matrix_same_pattern(method):
+    """The direct solvers keep the symbolic analysis; every new matrix must be solved exactly."""
+    m, asm, x, fixed, F = _box_system()
+    s = LinearSolver(method, nodes=m.nodes)
+    rng = np.random.default_rng(1)
+    for k in range(3):
+        xs = x * rng.uniform(0.5, 1.5, len(x))
+        K = asm.K(xs)
+        u = s.solve(K, F, fixed, slot=0)
+        u0 = solve_system(K, F, fixed, np.zeros(len(fixed)), "superlu")
+        assert np.abs(u - u0).max() <= 1e-8 * np.abs(u0).max()
+    assert s.stats["setups"] == 3

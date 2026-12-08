@@ -89,10 +89,7 @@ class GeometricStiffness:
         Ke = self.element_matrices(u)
         if scale is not None:
             Ke = Ke * np.asarray(scale)[:, None, None]
-        a = self.asm
-        Kg = sp.coo_matrix((Ke.ravel(), (a.rows, a.cols)), shape=(a.n, a.n)).tocsr()
-        Kg.sum_duplicates()
-        return Kg
+        return self.asm.assemble(Ke)
 
     def mode_work(self, phi: np.ndarray) -> np.ndarray:
         """b_e (ne, nedof) with phi_e^T Ks0_e(u_e) phi_e = b_e . u_e (linear in the prestress u)."""
@@ -110,19 +107,35 @@ class BucklingResult:
     u: np.ndarray                     # prebuckling displacements for the reference load
 
 
-def buckling_eigen(K: sp.spmatrix, Kg: sp.spmatrix, fixed: np.ndarray, n_modes: int = 4):
+def buckling_eigen(K: sp.spmatrix, Kg: sp.spmatrix, fixed: np.ndarray, n_modes: int = 4, solver=None,
+                   v0: np.ndarray | None = None):
     """Smallest positive load factors of (K + lambda Kg) phi = 0 with the DOFs ``fixed`` clamped.
-    Returns (load factors, modes normalised to phi^T K phi = 1)."""
+    Returns (load factors, modes normalised to phi^T K phi = 1).
+
+    ``solver`` (an osop.fem.linsolve.LinearSolver that has just solved with this ``K``) lends
+    its direct factorization of K, so K is not factorized again. ``v0`` (full-length vector,
+    e.g. the sum of the previous modes) starts the Lanczos iteration close to the wanted
+    eigenvectors, which saves iterations in an optimization loop."""
     n = K.shape[0]
     free = np.setdiff1d(np.arange(n), fixed)
-    Kf = K[free][:, free].tocsc()
-    Af = -Kg[free][:, free].tocsc()
-    lu = spla.splu(Kf)
-    Minv = spla.LinearOperator(Kf.shape, matvec=lu.solve, dtype=float)
+    be = None
+    if solver is not None:
+        from .linsolve import _Pardiso, _SuperLU
+        _, (_, _), cand = solver._backend(K, fixed)
+        if isinstance(cand, (_SuperLU, _Pardiso)):
+            be = cand
+    Kf = (solver._extract(K, free, solver._key(fixed), upper=False) if solver is not None
+          else K[free][:, free]).tocsr()
+    Af = -(Kg[free][:, free]).tocsr()
+    if be is None:                                   # no direct factor at hand (or an iterative one)
+        be = spla.splu(Kf.tocsc())
+    Minv = spla.LinearOperator(Kf.shape, matvec=be.solve, dtype=float)
     k = min(n_modes, len(free) - 2)
-    v0 = np.cos(np.arange(len(free)) * 0.7071) + 1.0
+    v0 = (np.cos(np.arange(len(free)) * 0.7071) + 1.0) if v0 is None or not np.any(v0[free]) else v0[free]
     try:
-        mu, V = spla.eigsh(Af, k=k, M=Kf, Minv=Minv, which="LA", v0=v0)
+        # tol 1e-10 instead of machine precision: 30 % fewer Lanczos steps, eigenvalues equal to
+        # 1e-13 relative (box of the robustness matrix)
+        mu, V = spla.eigsh(Af, k=k, M=Kf, Minv=Minv, which="LA", v0=v0, tol=1e-10)
     except spla.ArpackNoConvergence as exc:
         mu, V = exc.eigenvalues, exc.eigenvectors
         if not np.any(mu > 0):

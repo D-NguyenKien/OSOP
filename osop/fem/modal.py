@@ -53,9 +53,7 @@ class MassAssembler:
     def M(self, scale: np.ndarray | None = None) -> sp.csr_matrix:
         a = self.asm
         Me = self.Me0 if scale is None else self.Me0 * np.asarray(scale)[:, None, None]
-        M = sp.coo_matrix((Me.ravel(), (a.rows, a.cols)), shape=(a.n, a.n)).tocsr()
-        M.sum_duplicates()
-        return M
+        return a.assemble(Me)
 
 
 @dataclass
@@ -70,15 +68,29 @@ class ModalResult:
 
 
 def solve_eigen(K: sp.spmatrix, M: sp.spmatrix, fixed: np.ndarray, n_modes: int = 6,
-                sigma: float = 0.0) -> ModalResult:
-    """Lowest ``n_modes`` eigenpairs of K phi = lambda M phi with the DOFs ``fixed`` clamped."""
+                sigma: float = 0.0, solver=None, v0: np.ndarray | None = None) -> ModalResult:
+    """Lowest ``n_modes`` eigenpairs of K phi = lambda M phi with the DOFs ``fixed`` clamped.
+
+    With ``sigma = 0`` and a ``solver`` (osop.fem.linsolve.LinearSolver) whose method is direct,
+    the shift-invert operator uses that solver's factorization of K (PARDISO keeps its symbolic
+    analysis between designs). ``v0`` (full-length vector, e.g. the sum of the previous
+    modes) starts the iteration near the wanted eigenvectors."""
     n = K.shape[0]
     free = np.setdiff1d(np.arange(n), fixed)
     Kf = K[free][:, free].tocsc()
     Mf = M[free][:, free].tocsc()
     k = min(n_modes, len(free) - 1)
-    v0 = np.cos(np.arange(len(free)) * 0.7071) + 1.0               # fixed start vector: reproducible runs
-    lam, V = spla.eigsh(Kf, k=k, M=Mf, sigma=sigma, which="LM", v0=v0)
+    if v0 is None or not np.any(v0[free]):
+        v0 = np.cos(np.arange(len(free)) * 0.7071) + 1.0           # fixed start vector: reproducible runs
+    else:
+        v0 = v0[free]
+    opinv = None
+    if solver is not None and sigma == 0.0:
+        from .linsolve import _Pardiso, _SuperLU
+        _, _, be = solver._backend(K, fixed)
+        if isinstance(be, (_SuperLU, _Pardiso)):
+            opinv = spla.LinearOperator(Kf.shape, matvec=be.solve, dtype=float)
+    lam, V = spla.eigsh(Kf, k=k, M=Mf, sigma=sigma, which="LM", v0=v0, OPinv=opinv)
     order = np.argsort(lam)
     lam, V = lam[order], V[:, order]
     V = V / np.sqrt(np.einsum("ik,ik->k", V, Mf @ V))      # mass normalisation

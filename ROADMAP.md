@@ -4,9 +4,9 @@ Work planned after 0.12.0 (7 December 2026). Tick an item when it is done and no
 
 ## High priority: speed and reliability of constrained 3D runs
 
-- [ ] **1. Faster constrained 3D topology optimization (MMA/IPOPT).** In the 0.12.0 robustness matrix, 30 of 48 cases at default mesh settings took longer than 10 minutes. Profile where the time goes (assembly, stress evaluation, adjoint solves), speed up assembly and stress evaluation (Numba or multithreading), and reduce the number of adaptive cycles.
-- [ ] **2. Buckling constraint on adaptive 3D meshes.** The slowest configuration: 3 of 4 cases still time out. Speed up the eigenvalue solve (reuse the subspace between iterations, or LOBPCG with an AMG preconditioner).
-- [ ] **3. Calibrate the pre-flight run-time estimate.** It still differs from the measured time by a factor of 2–3.
+- [x] **1. Faster constrained 3D topology optimization (MMA/IPOPT).** *Done in 0.13.0: 30 → 7 timeouts in the robustness matrix (PARDISO analysis reuse, fixed-pattern assembly, faster contractions); fewer adaptive cycles was not needed.* In the robustness matrix (0.11.0 baseline), 30 of 48 cases at default mesh settings took longer than 10 minutes. Profile where the time goes (assembly, stress evaluation, adjoint solves), speed up assembly and stress evaluation (Numba or multithreading), and reduce the number of adaptive cycles.
+- [ ] **2. Buckling constraint on adaptive 3D meshes.** *Partly done in 0.13.0: each buckling evaluation is about 5 times faster (factor reuse, warm start), but the four buckling cases still exceed 10 minutes; linear tetrahedra also overestimate the load factors on coarse meshes (technical report, section 6.1).* The slowest configuration: 3 of 4 cases still time out. Speed up the eigenvalue solve (reuse the subspace between iterations, or LOBPCG with an AMG preconditioner).
+- [x] **3. Calibrate the pre-flight run-time estimate.** *Done in 0.13.0: within 0.45–1.4 times the measured time for SIMP and the gradient-based methods.* It still differs from the measured time by a factor of 2–3.
 
 ## Medium term: features
 

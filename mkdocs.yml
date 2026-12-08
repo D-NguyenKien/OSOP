@@ -87,5 +87,6 @@ nav:
       - Adaptive refinement: reference/amr.md
       - Workflow and I/O: reference/workflow.md
   - Release notes:
+      - 0.13.0: release-notes/v0.13.0.md
       - 0.12.0: release-notes/v0.12.0.md
   - About: about.md

@@ -46,6 +46,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..fem.elements import element_B
+from ..fem.post import element_quad
 from ..fem.solver import Assembler
 from .beso import BESOOptions, beso_evolve
 from .topology import LoadStates, TopologyProblem
@@ -147,11 +148,10 @@ class StressModel:
             dpn_ds = (sig / pn) ** (P - 1)                                 # dPN/dsigma_e
             dexp = dpn_ds * q * xq1 * vm0                                  # through the relaxation
             wgt = dpn_ds * x**q / vm0
-            ge = np.einsum("e,es,st,etj->ej", wgt, s0, self.V, self.S)     # dPN/du_e
-            rhs = np.zeros(len(u))
-            np.add.at(rhs, self.asm.edofs, ge)
+            ge = np.einsum("et,etj->ej", (wgt[:, None] * s0) @ self.V, self.S)   # dPN/du_e
+            rhs = np.bincount(self.asm.edofs.ravel(), weights=ge.ravel(), minlength=len(u))
             lam = self.loads.solver.solve(K, rhs, fixed)                  # adjoint (reuses the factor)
-            gk = np.einsum("ei,eij,ej->e", lam[self.asm.edofs], self.asm.Ke0, ue)
+            gk = element_quad(lam[self.asm.edofs], self.asm.Ke0, ue)
             gcase = dexp - p * (1 - Emin) * x ** (p - 1) * gk
             out["grads"].append(gcase)
             out["grad"] += w * gcase

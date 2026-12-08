@@ -13,9 +13,9 @@ Set the solver in the project file:
 | `method` | Solver | When |
 |---|---|---|
 | `auto` (default for optimization) | `direct` up to a size limit, `petsc` (or `amg`) above | most projects |
-| `direct` | PARDISO if installed (above 20 000 free DOF), otherwise SuperLU | small and medium models |
+| `direct` | PARDISO if installed (in the optimization loops above 4 000 free DOF, for a single analysis above 20 000), otherwise SuperLU | small and medium models |
 | `superlu` | SciPy SuperLU, sparse LU factorization (one thread) | small models, reference |
-| `pardiso` | Intel MKL PARDISO through pypardiso: multithreaded sparse Cholesky factorization | medium models (10⁴–3·10⁵ DOF in 3D) |
+| `pardiso` | Intel MKL PARDISO through pypardiso: multithreaded sparse Cholesky factorization; the symbolic analysis is kept across iterations | small to large models (4·10³–3·10⁵ DOF in 3D) |
 | `petsc` | PETSc conjugate gradients (CG) with GAMG algebraic multigrid; with `mpiexec`, the distributed solver below | large models |
 | `amg` | CG with pyamg smoothed-aggregation multigrid (pure Python) | large models without PETSc |
 | `cg` | CG with a Jacobi preconditioner | tests only |
@@ -59,7 +59,7 @@ The solution agrees with the direct solver to the CG tolerance. In the tests, a 
 
 | Extra | Command | Provides |
 |---|---|---|
-| `pardiso` | `pip install -e ".[pardiso]"` | pypardiso and Intel MKL (x86-64 only; MKL is free to redistribute under the Intel Simplified Software License) |
+| `pardiso` | `pip install -e ".[pardiso]"` | pypardiso and Intel MKL (x86-64 only; MKL is free to redistribute under the Intel Simplified Software License), and threadpoolctl |
 | `petsc` | `pip install -e ".[petsc]"` | petsc4py; builds PETSc when no wheel is available. With conda: `conda install -c conda-forge petsc4py` |
 | `mpi` | `pip install -e ".[mpi]"` | mpi4py, for `mpiexec` runs (needs an MPI library such as Open MPI or MPICH) |
 | `amg` | `pip install -e ".[amg]"` | pyamg |
@@ -68,17 +68,23 @@ hypre BoomerAMG needs a PETSc built with hypre (`--download-hypre`, or the conda
 
 ## Measured performance
 
-The measurements below are 12 iterations of a SIMP-like sequence on a 3D box (tetrahedra), with densities moving from uniform 0.4 to a 0/1 design. Each iteration does a state solve and one adjoint-like solve, on a shared 4-core machine.
+The measurements below are 12 iterations of a SIMP-like sequence on a 3D box (tetrahedra), with densities moving from uniform 0.4 to a 0/1 design. Each iteration does a state solve and one adjoint-like solve. They were taken with OSOP 0.13.0 on an otherwise idle 4-core machine.
 
 | Free DOF (3D) | SuperLU | PARDISO | PETSc GAMG | pyamg |
 |---|---|---|---|---|
-| 5 484 | **2.6 s** | 6.7 s | 3.0 s | 9.2 s |
-| 63 285 | 481 s | 74 s | **49 s** | 560 s |
-| 174 060 | not run (hours) | **150 s** | 165–270 s | 327 s |
+| 9 633 | 5.7 s | **1.0 s** | 3.8 s | – |
+| 63 285 | 481 s¹ | **10.2 s** | 42.8 s | 560 s¹ |
+| 174 060 | not run (hours) | **58.6 s** | 165 s | 327 s¹ |
 
-All solvers give the same compliance to 8–10 digits. In this test SuperLU spends 96 % of its time in the factorization. PARDISO factorizes about 10 times faster on 4 threads (63 285 DOF). GAMG needs 20–25 CG iterations per solve, and its hierarchy was rebuilt only once in 12 iterations. pyamg's CG runs in Python and is the slowest. The machine was shared with other runs, so the timings vary by up to a factor of 1.6 between repeats (PETSc at 174 060 DOF: 165 s and 270 s). Below 20 000 DOF, SuperLU wins, because PARDISO's start-up and threads cost more than they save.
+¹ OSOP 0.12.0, on the same machine while it ran other jobs.
 
-**MPI.** The same sequence at 174 060 DOF with the distributed solver (`mpiexec -n N`, GAMG):
+All solvers give the same compliance to 8–10 digits. In this test SuperLU spends 96 % of its time in the factorization. PARDISO computes its fill-reducing ordering (the symbolic analysis) once and only refactorizes numerically for each new matrix; this made it 7 times faster than in 0.12.0 at 63 285 DOF (74 s), and faster than PETSc GAMG at every size measured. GAMG needs 20–25 CG iterations per solve, and its hierarchy was rebuilt only once in 12 iterations. pyamg's CG runs in Python and is the slowest. With PARDISO installed, the direct solver is therefore the best choice up to the size where its memory runs out; `auto` switches to PETSc above 300 000 free DOF in 3D.
+
+**Threads.** PARDISO uses Intel MKL's threads. NumPy's OpenBLAS keeps its own threads spinning for a while after each dense operation, and the two thread pools then slow each other down: on 4 cores a PARDISO solve inside an eigenvalue iteration took 0.11 s instead of 0.01 s. When PARDISO is used, OSOP therefore limits OpenBLAS to one thread (with `threadpoolctl`, installed with the `pardiso` extra). When several OSOP runs share a machine, give each one a share of the cores (`OMP_NUM_THREADS`, `MKL_NUM_THREADS`); the robustness matrix does this for its parallel jobs.
+
+**Eigenvalue problems.** The frequency and buckling responses solve eigenvalue problems with the same stiffness matrix as the state equation. Their Lanczos iterations use the solver's factorization of K instead of factorizing again, and start from the modes of the previous design. A buckling evaluation of the 3D L-bracket (26 592 DOF) went from 7.6 s to 1.6 s, a frequency evaluation of the box (17 997 DOF) from 2.1 s to 0.47 s.
+
+**MPI.** The same sequence at 174 060 DOF with the distributed solver (`mpiexec -n N`, GAMG), measured with 0.12.0 on the loaded machine:
 
 | Ranks | Total | Linear solves | Serial assembly on rank 0 | CG iterations |
 |---|---|---|---|---|

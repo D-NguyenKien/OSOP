@@ -1,11 +1,11 @@
 # OSOP – Technical Report: Verification and Benchmark Results
 
-**Software:** OSOP 0.12.0 – Open Structural Optimization Platform
+**Software:** OSOP 0.13.0 – Open Structural Optimization Platform
 **Author:** D. Nguyen Kien, School of Mechanical and Automotive Engineering, Hanoi University of Industry (HaUI), Hanoi, Vietnam. Email: d.nguyenkien@haui.edu.vn or nkdung@hotmail.com
-**Date:** 7 December 2026
+**Date:** 8 December 2026
 **License:** MIT. © 2026 D. Nguyen Kien.
 
-This report describes what OSOP 0.12.0 implements and how it was verified. All figures and numbers come from `osop bench run -o docs/benchmarks`. The full JSON results are stored in `docs/benchmarks/`, together with library versions, parameters and run times. Running the same command reproduces them.
+This report describes what OSOP 0.13.0 implements and how it was verified. All figures and numbers come from `osop bench run -o docs/benchmarks`. The full JSON results are stored in `docs/benchmarks/`, together with library versions, parameters and run times. Running the same command reproduces them.
 
 ---
 
@@ -20,7 +20,7 @@ This report describes what OSOP 0.12.0 implements and how it was verified. All f
 | Design export | STEP (2D extruded solid with B-spline edges, 3D faceted solid) and STL export of topology designs with a volume-preserving threshold; STL re-meshing | 1 benchmark (re-analysis of the exported files); 12 tests |
 | Workflow | JSON project files with validation, pre-flight checks, automatic retries and plain-language diagnosis, adaptive mesh as the default of topology optimization (`--no-adaptive` to switch it off), command-line interface, Python API, MCP server, provenance records | 32 example projects; workflow and MCP tests |
 
-**Test suite:** 239 tests pass (`pytest -q`, with the optional NLopt, IPOPT, pyamg, PETSc, MPI and PARDISO packages installed; tests that need a missing optional package are skipped). **Benchmark Hub:** 39/39 benchmarks pass (about 51 min; the six IPOPT benchmarks are skipped without IPOPT, and `opt_mma_comparison` then compares with SIMP-OC only).
+**Test suite:** 244 tests pass (`pytest -q`, with the optional NLopt, IPOPT, pyamg, PETSc, MPI and PARDISO packages installed; tests that need a missing optional package are skipped). **Benchmark Hub:** 39/39 benchmarks pass (about 51 min; the six IPOPT benchmarks are skipped without IPOPT, and `opt_mma_comparison` then compares with SIMP-OC only).
 
 ---
 
@@ -514,15 +514,35 @@ In 3D the adaptive mesh matches the uniform design with about 20% fewer DOF for 
 
 These results say that 0.12.0 reports unreachable limits earlier and returns better best-effort designs, not that it solves problems that have no solution. A stress limit that the minimum-compliance design misses by a factor of three needs more material or a different load introduction, which is what the pre-flight message says.
 
+**Default mesh, 0.13.0.** After the speed-ups of 0.13.0 (section 6.2) the full matrix was run again with the default mesh, two jobs at a time with two threads each, 600 s per case:
+
+| Configuration (4 parts each) | 0.11.0 | 0.13.0 |
+|---|---|---|
+| SIMP compliance | 4/4 ok, 133–365 s | 4/4 ok, 78–122 s |
+| BESO compliance, BESO stress objective | 5/8 ok, 3 infeasible | 8/8 ok, 5–17 s |
+| OC frequency | 4/4 ok | 4/4 ok |
+| compliance + stress (MMA, IPOPT, GCMMA) | 0/12 ok, 12 timeouts | 3/12 ok (angle bracket), 9 infeasible, 129–472 s |
+| volume + stress (MMA, IPOPT) | 0/8 ok, 8 timeouts | 8/8 ok, 112–208 s |
+| frequency objective (MMA) | 1/4 ok, 3 timeouts | 1/4 ok, 3 timeouts |
+| compliance + frequency (MMA) | 1/4 ok, 3 timeouts | 4/4 ok, 166–327 s |
+| compliance + buckling (MMA) | 0/4 ok, 4 timeouts | 0/4 ok, 4 timeouts |
+| **Total** | **15/48 ok**, 30 timeouts, 334 min | **32/48 ok**, 7 timeouts, 181 min |
+
+The BESO stress-objective cases were fixed in 0.12.0 (loaded elements kept solid). The other gains come from the speed of 0.13.0: SIMP is 2–3 times faster, and 23 of the 30 timeouts now finish. With the default mesh the compliance + stress problems are still infeasible on three parts, with the maximum stress 1.8–2.0 times the limit (2.3–3.0 times on the coarse mesh above), and feasible on the angle bracket. The remaining timeouts are the frequency objective (bound formulation, 20 outer loops) and the buckling constraint.
+
+**Buckling and mesh refinement.** The buckling limit of the matrix is 0.3 times the first load factor of the solid part on the uniform mesh. With linear tetrahedra this load factor falls as the mesh is refined: 1082 at h = 4, 762 at h = 2 and 708 at h = 1.5 for the L-bracket. A design that meets the limit on the uniform mesh (it does after the retry, in 38 s) therefore does not meet it on the refined adaptive mesh, where the same load factor is computed more accurately: the adaptive attempt ends with volume 0.38 instead of 0.30. The coarse-mesh result is not the better design, only the less accurate one. Pre-flight now says this for buckling problems with linear elements and suggests checking the design on a finer mesh or with quadratic elements.
+
 ### 6.2 Linear solvers and parallel runs
 
-The optimization loops keep one solver object per run (`osop.fem.linsolve`), which reuses the factorization for adjoint solves, keeps the multigrid hierarchy across iterations and warm-starts CG. `"solver": {"method": "auto"}` chooses SuperLU, Intel MKL PARDISO (pypardiso), PETSc GAMG or pyamg by problem size; under `mpiexec` the PETSc method assembles and solves in parallel. The user guide page [Linear solvers and large models](user-guide/solvers.md) gives the details and the measurements; in short, for 12 SIMP-like iterations on a 3D box:
+The optimization loops keep one solver object per run (`osop.fem.linsolve`), which reuses the factorization for adjoint and eigenvalue solves, keeps PARDISO's symbolic analysis and the multigrid hierarchy across iterations and warm-starts CG. `"solver": {"method": "auto"}` chooses SuperLU, Intel MKL PARDISO (pypardiso), PETSc GAMG or pyamg by problem size; under `mpiexec` the PETSc method assembles and solves in parallel. The global matrix is assembled into a fixed sparsity pattern (one weighted sum per entry) instead of being sorted again in every iteration. The user guide page [Linear solvers and large models](user-guide/solvers.md) gives the details; for 12 SIMP-like iterations on a 3D box (0.13.0, idle 4-core machine):
 
-| Free DOF | SuperLU | PARDISO | PETSc GAMG | PETSc GAMG, 2 MPI ranks |
+| Free DOF | SuperLU | PARDISO | PETSc GAMG | PETSc GAMG, 2 MPI ranks (0.12.0) |
 |---|---|---|---|---|
-| 5 484 | **2.6 s** | 6.7 s | 3.0 s | – |
-| 63 285 | 481 s | 74 s | **49 s** | – |
-| 174 060 | not run | 150 s | 165 s | **87 s** |
+| 9 633 | 5.7 s | **1.0 s** | 3.8 s | – |
+| 63 285 | 481 s (0.12.0) | **10.2 s** | 42.8 s | – |
+| 174 060 | not run | **58.6 s** | 165 s | 87 s |
+
+**Profile of a constrained run.** The minimum-volume problem with a stress constraint on the 3D box (MMA, default adaptive mesh, 18 075 DOF on the final mesh, about 1 030 response evaluations) took 1 085 s in 0.12.0, 72 % of it in SuperLU factorizations. In 0.13.0 it takes 161 s with the same result (volume fraction 0.49, maximum stress 32.1 for the limit 32.15): PARDISO with the analysis kept, assembly into the fixed pattern, two-step element contractions instead of three-operand `einsum` calls, and the adjoint right-hand sides scattered with `bincount`. Two effects that were not visible in 0.12.0 were found on the way: SuperLU's column ordering fills 3D stiffness matrices much more than PARDISO's nested dissection, and idle OpenBLAS threads slowed PARDISO by up to ten times (section [Threads](user-guide/solvers.md#measured-performance) of the solver guide).
 
 All solvers agree on the compliance to 8–10 digits, and a full SIMP run on two MPI ranks matches the serial run to 2·10⁻⁹ (test `test_mpiexec_run_matches_serial`). The MPI version distributes only the linear algebra: rank 0 still holds the mesh, the filter and the optimizer, so the model size is bounded by the memory of one node.
 
